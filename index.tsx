@@ -42,7 +42,7 @@ import type { Color } from 'scripting'
 import { readBroadnetLogin, importBroadnet, importFromBoxJS, diagnoseAccount, removeAccount, clearCache, listAccounts, setAccountOrder, formatFlow, CmccError } from './api'
 import { Page, Card, Stage, Grid, Block, Panel, NavTile, Group, ActionRow, InfoRow, Chip, SmallButton } from './kit'
 import { DEFAULT_CRON, nextCron } from './cron'
-import { getData, setData, boxjsHost, DEFAULT_HOST, getLook, setLook, getDefaults, setDefault, getNames, setName, RECOMMENDED_BG, type Look, type Family, type DataPrefs } from './settings'
+import { getData, setData, boxjsHost, DEFAULT_HOST, getLook, setLook, getDefaults, setDefault, getNames, setName, RECOMMENDED_BG, type Look, type Family, type DataPrefs, type TitleMode } from './settings'
 import { metersOf, amount, starText, Logo, CARRIER_NAME, pointsText, netText, errorText, hhmm, chunk, type Slot, type Meter } from './ui'
 import { STYLES, MULTI, NEEDS_HIST, stylesFor, styleById, paramOf, renderStyle, type StyleDef } from './styles/index'
 import { loadSlots, sampleSlots, cachedSlots } from './slots'
@@ -122,7 +122,11 @@ function Home() {
   }
 
   const shared: Shared = { slots, setSlots, reload }
-  const close = <Button title="关闭" action={dismiss} />
+  const close = (
+    <Button action={dismiss}>
+      <Image systemName="chevron.left" accessibilityLabel="返回" />
+    </Button>
+  )
   const onChanged = () => setTick(tick + 1)
 
   return (
@@ -134,7 +138,7 @@ function Home() {
         <NavigationStack><AccountsTab {...shared} close={close} /></NavigationStack>
       </Tab>
       <Tab title="设置" systemImage="gearshape.fill" value={2}>
-        <NavigationStack><SettingsTab slots={slots} close={close} onChanged={onChanged} /></NavigationStack>
+        <NavigationStack><SettingsTab slots={slots} reload={reload} close={close} onChanged={onChanged} /></NavigationStack>
       </Tab>
     </TabView>
   )
@@ -153,16 +157,9 @@ function WidgetTab(props: { shared: Shared; close: any; onChanged: () => void; t
   const look = getLook()
   const style = styleById(getDefaults()[family]) ?? stylesFor(family)[0]
   const more = stylesFor(family).filter(x => x.id !== style.id)
-  const [refreshText, setRefreshText] = useState('')
-
-  async function refreshNow() {
-    setRefreshText('刷新中...')
-    await shared.reload(true)
-    setRefreshText(`已刷新 ${hhmm(Date.now())}`)
-  }
 
   return (
-    <Page title="小组件" large bar={{ cancellationAction: props.close }}>
+    <Page title="小组件" bar={{ cancellationAction: props.close }}>
       {!listAccounts().length ? (
         <Card inner={14}>
           <HStack spacing={12}>
@@ -186,7 +183,6 @@ function WidgetTab(props: { shared: Shared; close: any; onChanged: () => void; t
         <Stage>
           <Preview style={style} family={family} slots={data} />
           <Text font={12} foregroundStyle="secondaryLabel">{[`${style.name} · ${FAMILY_NAME[family]}`, notes(style, real)].filter(Boolean).join(' · ')}</Text>
-          {listAccounts().length ? <SmallButton icon="arrow.clockwise" title={refreshText || '立即刷新'} disabled={refreshText === '刷新中...'} action={refreshNow} /> : null}
         </Stage>
       </VStack>
       {more.length ? (
@@ -886,10 +882,17 @@ export function DiagnosticsPage(props: { slots: Slot[] }) {
   )
 }
 
-function SettingsTab(props: { slots: Slot[]; close: any; onChanged?: () => void }) {
+function SettingsTab(props: { slots: Slot[]; reload: (force?: boolean) => Promise<void>; close: any; onChanged?: () => void }) {
   const [prefs, setPrefsState] = useState<DataPrefs>(getData())
   const [look, setLookState] = useState<Look>(getLook())
+  const [refreshText, setRefreshText] = useState('')
   const version = Script.metadata.version ?? '-'
+
+  async function refreshNow() {
+    setRefreshText('刷新中…')
+    await props.reload(true)
+    setRefreshText(`已刷新 ${hhmm(Date.now())}`)
+  }
 
   function update(patch: Partial<DataPrefs>) {
     const next = { ...prefs, ...patch }
@@ -929,8 +932,24 @@ function SettingsTab(props: { slots: Slot[]; close: any; onChanged?: () => void 
   }
 
   return (
-    <List navigationTitle="设置" navigationBarTitleDisplayMode="large" toolbar={{ cancellationAction: props.close }}>
-      <Section header={<Text>数据</Text>} footer={<Text>小组件刷新以系统调度为准。手动更新可在小组件页点击「立即刷新」，或点击组件右上角时间。</Text>}>
+    <List navigationTitle="设置" navigationBarTitleDisplayMode="inline" toolbar={{ cancellationAction: props.close }}>
+      <Section
+        header={
+          <HStack>
+            <Text>数据</Text>
+            <Spacer />
+            {listAccounts().length ? (
+              <Button buttonStyle="plain" disabled={refreshText === '刷新中…'} action={refreshNow}>
+                <HStack spacing={4}>
+                  <Image systemName="arrow.clockwise" font={11} foregroundStyle={refreshText === '刷新中…' ? 'secondaryLabel' : 'systemBlue'} />
+                  <Text font={12} fontWeight="medium" foregroundStyle={refreshText === '刷新中…' ? 'secondaryLabel' : 'systemBlue'}>{refreshText || '立即刷新'}</Text>
+                </HStack>
+              </Button>
+            ) : null}
+          </HStack>
+        }
+        footer={<Text>小组件刷新以系统调度为准。手动更新可点击上方「立即刷新」，或点击组件右上角时间。</Text>}
+      >
         <VStack alignment="leading" spacing={10}>
           <Button buttonStyle="plain" action={editCron} frame={{ maxWidth: 'infinity' }}>
             <SettingRow icon="clock" title="刷新计划">
@@ -959,19 +978,11 @@ function SettingsTab(props: { slots: Slot[]; close: any; onChanged?: () => void 
       </Section>
       <Section header={<Text>样式</Text>}>
         <SettingRow icon="tag" title="卡片标题">
-          <HStack spacing={5}>
-            {([['carrier', '运营商'], ['account', '账户名'], ['icon', '隐藏']] as const).map(([mode, label]) => {
-              const active = look.titleMode === mode
-              return (
-                <Button key={mode} buttonStyle="plain" action={() => { if (!active) updateLook({ titleMode: mode }) }}>
-                  <Text font={13} fontWeight="medium" lineLimit={1}
-                    foregroundStyle={active ? 'white' : 'systemBlue'}
-                    padding={{ horizontal: 9, vertical: 6 }}
-                    background={<Capsule fill={active ? 'systemBlue' : 'systemGroupedBackground'} />}>{label}</Text>
-                </Button>
-              )
-            })}
-          </HStack>
+          <Picker title="卡片标题" labelsHidden pickerStyle="menu" value={look.titleMode} onChanged={(v: any) => updateLook({ titleMode: v as TitleMode })}>
+            <Text tag="carrier">运营商</Text>
+            <Text tag="account">账户名</Text>
+            <Text tag="icon">隐藏</Text>
+          </Picker>
         </SettingRow>
       </Section>
       <Section header={<Text>关于</Text>}>
