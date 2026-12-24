@@ -5,7 +5,7 @@
 import { makeTheme, type Ctx, type Size, type Slot } from '../ui'
 import { getDefaults, BUILTIN_DEFAULTS, type Family, type Look } from '../settings'
 import { AdaptiveStyle, BigBalanceStyle, BillStyle, LockCircular, LockRect, LockInline } from './basic'
-import { TodayStyle, TodayLock, CountdownStyle, CountdownLock, ForecastStyle, MonthStyle } from './forecast'
+import { TodayStyle, TodayLock, ForecastStyle, MonthStyle } from './forecast'
 import { DualStyle, PagerStyle } from './multi'
 import { BoardStyle, DualBoardStyle } from './board'
 import { TableStyle, FocusStyle } from './many'
@@ -32,7 +32,6 @@ export const STYLES: StyleDef[] = [
   { id: 'B', name: '大字余额', icon: 'textformat.size', desc: '只有一个居中的大余额', views: SM(BigBalanceStyle) },
   { id: 'D', name: '账单卡', icon: 'creditcard.fill', desc: '做成一张银行卡: 余额、尾号、本月消费', views: { systemMedium: BillStyle } },
   { id: 'E', name: '今日额度', icon: 'gauge.with.needle', desc: '今天用了多少 / 今天能用多少, 超了提醒', views: { ...SM(TodayStyle), accessoryCircular: TodayLock } },
-  { id: 'F', name: '倒计时', icon: 'calendar', desc: '圆环里写还有几天重置, 每项撑不撑得到', views: { ...SM(CountdownStyle), accessoryCircular: CountdownLock } },
   { id: 'G', name: '用量预测', icon: 'chart.line.uptrend.xyaxis', desc: '每天可用多少, 照日均几号用完', views: SML(ForecastStyle) },
   { id: 'J', name: '用量月报', icon: 'square.grid.3x3.fill', desc: '本月合计、日均、最多一天; 大号是每天一格的热力日历', views: ML(MonthStyle) },
   { id: 'Q', name: '多号翻页', icon: 'hand.tap.fill', desc: '顶部号码标签, 点哪个看哪个', views: ML(PagerStyle) },

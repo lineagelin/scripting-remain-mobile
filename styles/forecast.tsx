@@ -1,5 +1,5 @@
 // remain-mobile / styles/forecast.tsx
-// 够不够用: 今日额度 / 倒计时 / 用量预测 / 用量月报
+// 够不够用: 今日额度 / 用量预测 / 用量月报
 // 预测类用本机历史的日均; 历史不够时退回「剩余平均分到月底」
 
 import { VStack, HStack, ZStack, Text, Spacer, Circle, RoundedRectangle, Gauge, AccessoryWidgetBackground } from 'scripting'
@@ -136,95 +136,6 @@ export function TodayLock(props: { ctx: Ctx }) {
           value={used !== null && allow > 0 ? Math.min(1, used / allow) : 0} min={0} max={1}
           label={<Text>今日</Text>}
           currentValueLabel={<Text fontDesign="rounded" monospacedDigit foregroundStyle={lockFg(ctx)}>{used !== null && m ? amount(m.key, used).replace(/\.\d+/, '') : '-'}</Text>}
-          gaugeStyle="accessoryCircularCapacity"
-        />
-      </ZStack>
-    </LockPreview>
-  )
-}
-
-// ─────────────────────────────────────────────────────────────
-// F 倒计时: 一个圆环 = 本月已过的比例, 环里写还有几天; 下面每项撑不撑得到
-// ─────────────────────────────────────────────────────────────
-function DayRing(props: { ctx: Ctx; size: number; line: number; days: number; elapsed: number }) {
-  const { ctx } = props
-  return (
-    <ZStack frame={{ width: props.size + props.line, height: props.size + props.line }}>
-      <Circle stroke={{ shapeStyle: ctx.th.track, strokeStyle: { lineWidth: props.line } }} frame={{ width: props.size, height: props.size }} />
-      <Circle trim={{ from: 0, to: Math.max(0.02, props.elapsed) }} stroke={{ shapeStyle: ctx.th.t1, strokeStyle: { lineWidth: props.line, lineCap: 'round' } }} rotationEffect={-90} frame={{ width: props.size, height: props.size }} />
-      <VStack spacing={0}>
-        <Num value={props.days} size={props.size * 0.3} color={ctx.th.t1} />
-        <Text font={10} foregroundStyle={ctx.th.t2}>天后重置</Text>
-      </VStack>
-    </ZStack>
-  )
-}
-
-function countdownRows(ctx: Ctx, p: Slot & { account: Account }) {
-  return metersOf(p.account).map(m => {
-    const f = forecast(m, p.hist)
-    const text = f.runOut ? `差 ${f.shortDays} 天` : f.avg !== null ? '撑得到 ✓' : `每天 ${amount(m.key, f.perDay)}`
-    return { m, text, color: (f.runOut ? dyn(RED) : f.avg !== null ? dyn(GREEN) : ctx.th.t2) as Paint }
-  })
-}
-
-export function CountdownStyle(props: { ctx: Ctx }) {
-  const { ctx } = props
-  const p = primary(ctx)
-  if (!p) return <NoData ctx={ctx} />
-  const mo = month()
-  const days = Math.ceil((mo.reset - Date.now()) / 86_400_000)
-  const rows = countdownRows(ctx, p)
-  if (ctx.size === 's') {
-    return (
-      <Root ctx={ctx} spacing={2}>
-        <Header ctx={ctx} />
-        <HStack><Spacer /><DayRing ctx={ctx} size={rows.length > 2 ? 56 : 68} line={7} days={days} elapsed={mo.elapsed} /><Spacer /></HStack>
-        <Spacer />
-        <VStack spacing={2}>
-          {rows.map(r => (
-            <HStack>
-              <Label ctx={ctx} text={r.m.label} />
-              <Spacer minLength={4} />
-              <Text font={11} fontWeight="semibold" foregroundStyle={r.color} lineLimit={1}>{r.text}</Text>
-            </HStack>
-          ))}
-        </VStack>
-      </Root>
-    )
-  }
-  return (
-    <Root ctx={ctx} spacing={4}>
-      <Header ctx={ctx} />
-      <HStack spacing={16} frame={{ maxHeight: 'infinity' }}>
-        <DayRing ctx={ctx} size={88} line={8} days={days} elapsed={mo.elapsed} />
-        <VStack alignment="leading" spacing={7} frame={{ maxWidth: 'infinity' }}>
-          <Text font={12} fontWeight="semibold" foregroundStyle={ctx.th.t1} lineLimit={1} minScaleFactor={0.8}>{`${md(mo.reset)}重置 · 已过 ${Math.round(mo.elapsed * 100)}%`}</Text>
-          {rows.map(r => (
-            <HStack>
-              <Label ctx={ctx} text={`${r.m.label} ${amount(r.m.key, r.m.remain)}`} />
-              <Spacer minLength={4} />
-              <Text font={11} fontWeight="semibold" foregroundStyle={r.color} lineLimit={1}>{r.text}</Text>
-            </HStack>
-          ))}
-        </VStack>
-      </HStack>
-    </Root>
-  )
-}
-
-export function CountdownLock(props: { ctx: Ctx }) {
-  const { ctx } = props
-  const mo = month()
-  const days = Math.ceil((mo.reset - Date.now()) / 86_400_000)
-  return (
-    <LockPreview ctx={ctx} radius={38}>
-      <ZStack>
-        <AccessoryWidgetBackground />
-        <Gauge
-          value={mo.elapsed} min={0} max={1}
-          label={<Text>重置</Text>}
-          currentValueLabel={<Text fontDesign="rounded" monospacedDigit foregroundStyle={lockFg(ctx)}>{String(days)}</Text>}
           gaugeStyle="accessoryCircularCapacity"
         />
       </ZStack>
