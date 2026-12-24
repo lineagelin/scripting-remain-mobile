@@ -52,7 +52,6 @@ import { mobileFlows } from './mobileFlow'
 import { isBroadnet, loadBroadnet, prepareBroadnet, removeBroadnet, broadnetLogin, broadnetRaw } from './broadnet'
 import { isUnicom, loadUnicom, saveUnicom, removeUnicom, unicomRaw, BOXJS_UNICOM } from './unicom'
 import { isTelecom, loadTelecom, addTelecom, removeTelecom, telecomRaw } from './telecom'
-import { sanitizeText, sanitizeValue, stringifySanitized } from './sanitize'
 export { telecomRaw } from './telecom'
 
 // ────────────────────────────────────────────────────────────
@@ -107,7 +106,7 @@ async function withSession<T>(tel: string, login: string, fn: (cookie: string) =
   }
 }
 
-// 诊断跳过缓存。流量仅导出流量分组，不复制会话或整份账户响应。
+// 诊断跳过缓存，完整返回原始接口数据。
 async function cmccRaw(tel: string, path: string) {
   const login = Keychain.get(KEYCHAIN_LOGIN + tel)
   if (!login) throw new CmccError('no_cred', '未导入登录凭证')
@@ -115,42 +114,32 @@ async function cmccRaw(tel: string, path: string) {
   return withSession(tel, login, cookie => bizCall(path, query, cookie))
 }
 
-export async function feeRaw(tel: string, tels: string[] = [tel]): Promise<string> {
-  return stringifySanitized(await cmccRaw(tel, P_FEE), [...tels, tel], 2)
+export async function feeRaw(tel: string): Promise<string> {
+  return JSON.stringify(await cmccRaw(tel, P_FEE), null, 2)
 }
 
-export async function flowRaw(tel: string, tels: string[] = [tel]): Promise<string> {
-  const plan = (await cmccRaw(tel, P_REMAIN))?.newPlanRemainQryRes
-  const data = plan?.planRemianFlowListRes ?? { 返回字段: Object.keys(plan ?? {}) }
-  return stringifySanitized(data, [...tels, tel], 2)
+export async function flowRaw(tel: string): Promise<string> {
+  return JSON.stringify(await cmccRaw(tel, P_REMAIN), null, 2)
 }
 
-/** 统一输出单个账号的脱敏诊断信息（跳过缓存，实时查询并脱敏） */
-export async function diagnoseAccount(tel: string, allTels: string[] = []): Promise<string> {
-  const tels = [...new Set([tel, ...allTels].filter(Boolean))]
+/** 统一输出单个账号的完整原始诊断信息（跳过缓存，实时查询） */
+export async function diagnoseAccount(tel: string): Promise<string> {
   const carrier = carrierOf(tel)
-  let raw: string
-  if (carrier === 'broadnet') raw = await broadnetRaw(tel, tels)
-  else if (carrier === 'unicom') raw = await unicomRaw(tel, tels)
-  else if (carrier === 'telecom') raw = await telecomRaw(tel, tels)
-  else {
-    const login = Keychain.get(KEYCHAIN_LOGIN + tel)
-    if (!login) throw new CmccError('no_cred', '未导入登录凭证')
-    const query = queryFromLogin(login)
-    const catchNonAuth = (e: unknown) => {
-      if (e instanceof CmccError && e.kind === 'auth') throw e
-      return { 错误: sanitizeText((e as Error).message, tels) }
-    }
-    const [fee, flow] = await withSession(tel, login, cookie => Promise.all([
-      bizCall(P_FEE, query, cookie).then(v => sanitizeValue(v, tels), catchNonAuth),
-      bizCall(P_REMAIN, query, cookie).then(r => {
-        const plan = r?.newPlanRemainQryRes
-        return sanitizeValue(plan?.planRemianFlowListRes ?? { 返回字段: Object.keys(plan ?? {}) }, tels)
-      }, catchNonAuth),
-    ]))
-    raw = JSON.stringify({ 话费: fee, 流量: flow }, null, 2)
+  if (carrier === 'broadnet') return broadnetRaw(tel)
+  if (carrier === 'unicom') return unicomRaw(tel)
+  if (carrier === 'telecom') return telecomRaw(tel)
+  const login = Keychain.get(KEYCHAIN_LOGIN + tel)
+  if (!login) throw new CmccError('no_cred', '未导入登录凭证')
+  const query = queryFromLogin(login)
+  const catchNonAuth = (e: unknown) => {
+    if (e instanceof CmccError && e.kind === 'auth') throw e
+    return { 错误: (e as Error).message }
   }
-  return sanitizeText(raw, tels)
+  const [fee, flow] = await withSession(tel, login, cookie => Promise.all([
+    bizCall(P_FEE, query, cookie).catch(catchNonAuth),
+    bizCall(P_REMAIN, query, cookie).catch(catchNonAuth),
+  ]))
+  return JSON.stringify({ 话费: fee, 流量: flow }, null, 2)
 }
 
 // 话费 / 流量必需; 积分 / 用户信息失败不影响主流程

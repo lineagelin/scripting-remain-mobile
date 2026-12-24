@@ -741,15 +741,8 @@ function cachedDiagnostic(slot: Slot): string {
   }, null, 2)
 }
 
-function maskTels(text: string, tels: string[]): string {
-  let out = text
-  for (const tel of tels) if (tel) out = out.split(tel).join('[手机号]')
-  return out.replace(/(^|[^\d])(?:\+?86[\s-]?|0086[\s-]?)?1[3-9]\d[\s-]?\d{4}[\s-]?\d{4}(?=$|[^\d])/g, '$1[手机号]')
-}
-
 export function DiagnosticsPage(props: { slots: Slot[] }) {
   const version = Script.metadata.version ?? '-'
-  const allTels = props.slots.map(s => s.tel)
   const [items, setItems] = useState<Record<string, { loading: boolean; text?: string }>>({})
   const [copied, setCopied] = useState('')
 
@@ -759,17 +752,17 @@ export function DiagnosticsPage(props: { slots: Slot[] }) {
     let text: string
     try {
       text = typeof diagnoseAccount === 'function'
-        ? await diagnoseAccount(slot.tel, allTels)
+        ? await diagnoseAccount(slot.tel)
         : cachedDiagnostic(slot)
     } catch (e) {
-      text = JSON.stringify({ 状态: '查询失败', 原因: maskTels(errorWords(e), allTels) }, null, 2)
+      text = JSON.stringify({ 状态: '查询失败', 原因: errorWords(e) }, null, 2)
     }
     setItems(prev => ({ ...prev, [slot.tel]: { loading: false, text } }))
   }
 
-  const header = `知余 v${version} 诊断信息（已脱敏）`
-  const blockOf = (slot: Slot, index: number, text: string) =>
-    `=== 账号 ${index + 1} · ${CARRIER_NAME[slot.carrier]} ===\n${text}`
+  const header = `知余 v${version} 诊断信息`
+  const blockOf = (slot: Slot, text: string) =>
+    `=== ${slot.name}${slot.tel && !slot.name.includes(slot.tel.slice(-4)) ? ` (${slot.tel})` : ''} · ${CARRIER_NAME[slot.carrier]} ===\n${text}`
 
   async function copy(key: string, text: string) {
     await Pasteboard.setString(text)
@@ -777,8 +770,8 @@ export function DiagnosticsPage(props: { slots: Slot[] }) {
   }
 
   const ready = props.slots
-    .map((slot, index) => ({ slot, index, text: items[slot.tel]?.text }))
-    .filter((x): x is { slot: Slot; index: number; text: string } => Boolean(x.text))
+    .map(slot => ({ slot, text: items[slot.tel]?.text }))
+    .filter((x): x is { slot: Slot; text: string } => Boolean(x.text))
 
   return (
     <List navigationTitle="诊断信息" navigationBarTitleDisplayMode="inline">
@@ -792,11 +785,11 @@ export function DiagnosticsPage(props: { slots: Slot[] }) {
           <Button
             title={copied === 'all' ? '已复制全部' : '复制全部已诊断'}
             systemImage="doc.on.doc"
-            action={() => copy('all', [header, ...ready.map(x => blockOf(x.slot, x.index, x.text))].join('\n\n'))}
+            action={() => copy('all', [header, ...ready.map(x => blockOf(x.slot, x.text))].join('\n\n'))}
           />
         </Section>
       ) : null}
-      {props.slots.map((slot, index) => {
+      {props.slots.map(slot => {
         const entry = items[slot.tel]
         const tail = slot.tel.slice(-4)
         return (
@@ -819,7 +812,7 @@ export function DiagnosticsPage(props: { slots: Slot[] }) {
               <Button
                 title={copied === slot.tel ? '已复制' : '复制'}
                 systemImage="doc.on.doc"
-                action={() => copy(slot.tel, `${header}\n\n${blockOf(slot, index, entry.text!)}`)}
+                action={() => copy(slot.tel, `${header}\n\n${blockOf(slot, entry.text!)}`)}
               />
             ) : null}
           </Section>

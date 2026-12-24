@@ -15,7 +15,7 @@
 - 不提交测试、临时文件或本地忽略配置。Scripting 运行时声明由设备提供。
 - 初始提交使用 `Initial commit.`，后续遵循 Conventional Commits 格式 `type(scope): description`，例如 `fix(unicom): 修正通用流量单位`。
 
-- 移动余量接口在 `api.ts` 的 `P_REMAIN`（20085）。`newPlanRemainQryRes.planRemianFlowListRes.planRemianFlowRes[]` 按 `flowtype` 分组，0 通用、1 定向、2 国内其他、3 WLAN。mobileFlow.ts 按有效分包统计，1 为定向，其他类型（含 WLAN）合入通用，缺明细按组回退。设置页的「诊断信息」实时查询并脱敏展示流量分组。参考 [cmcc_workspace 协议说明](https://github.com/9527xiao9527/cmcc_workspace/blob/24af63fc21844313f78e7540279d407edb89ec9f/docs/protocols/USAGE_PROTOCOL.md#L30)，已用真实响应验证 2 和单位 03（MB），定向总量和余量为 N 时不当作 0。
+- 移动余量接口在 `api.ts` 的 `P_REMAIN`（20085）。`newPlanRemainQryRes.planRemianFlowListRes.planRemianFlowRes[]` 按 `flowtype` 分组，0 通用、1 定向、2 国内其他、3 WLAN。mobileFlow.ts 按有效分包统计，1 为定向，其他类型（含 WLAN）合入通用，缺明细按组回退。设置页的「诊断信息」实时查询并展示原始接口返回。参考 [cmcc_workspace 协议说明](https://github.com/9527xiao9527/cmcc_workspace/blob/24af63fc21844313f78e7540279d407edb89ec9f/docs/protocols/USAGE_PROTOCOL.md#L30)，已用真实响应验证 2 和单位 03（MB），定向总量和余量为 N 时不当作 0。
 
 - 联通查询在 `unicom.ts`。BoxJS 导入登录凭证，刷新时分别请求首页摘要和套餐明细。排查缺项时先区分明细请求失败和字段缺失。
 - 联通通用流量依次读取 `flowSumList`、`resources.Flow.details` 分包、资源汇总、首页余量。部分套餐的 `canuseFlowAllUnit` 标 GB 但原值为 MB，用 `xusedvalue` 或分包总量交叉校验。累计已用可能包含不扣套餐额度的流量，不能直接从套餐总量倒扣。可在设置页的「诊断信息」核对来源。
