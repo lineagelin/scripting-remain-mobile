@@ -7,6 +7,7 @@
 
 import { fetch } from 'scripting'
 import { CmccError, type Account, type FlowPart, type LedgerItem } from './types'
+import { sanitizeText, stringifySanitized } from './sanitize'
 
 // Keychain: unicom.login.<手机号> = { appId, token, cookie }
 const KEYCHAIN_LOGIN = 'unicom.login.'
@@ -51,10 +52,10 @@ export async function loadUnicom(tel: string, report?: (text: string) => void): 
   }
 }
 
-export async function unicomRaw(tel: string): Promise<string> {
+export async function unicomRaw(tel: string, tels: string[] = [tel]): Promise<string> {
   let result = ''
   await loadUnicom(tel, text => { result = text })
-  return result
+  return sanitizeText(result, [...tels, tel])
 }
 
 // 余额必需，套餐明细失败时仍可从首页读取流量。
@@ -225,20 +226,20 @@ function buildAccount(tel: string, summary: any, detail: any, bal: any, pkg: any
     && Math.abs(quota.totalMB - fallback.totalMB) < 1 ? fallback.usedMB : undefined)
   if (!direct && !quota && fallback && matchesMB) fallback.estimated = true
   const targeted = part('2')
-  // 诊断只保留流量字段，避免复制登录信息或其他账号资料。
+  // 诊断只保留流量字段并脱敏，避免复制登录信息或其他账号资料。
   if (report) {
-    report(JSON.stringify({
+    report(stringifySanitized({
       来源: direct ? 'flowSumList' : quota ? 'Flow.details' : fallback ? 'resources.Flow' : general ? '首页' : '无可用余量',
       资源单位: unit,
       通用余量MB: general?.remainMB,
       累计已用MB: monthUsed,
-      分包: rows.map(x => ({ total: x?.total, remain: x?.remain, use: x?.use, limited: x?.limited, unit: x?.unit, flowType: x?.flowType })),
+      分包: rows.map(x => ({ name: x?.addUpItemName, code: x?.addupItemCode, total: x?.total, remain: x?.remain, use: x?.use, limited: x?.limited, unit: x?.unit, flowType: x?.flowType })),
       明细状态: detail ? detail.code ?? '无状态码' : '请求失败',
       flowSumList: sums.map(x => ({ flowtype: x?.flowtype, xcanusevalue: x?.xcanusevalue, xusedvalue: x?.xusedvalue })),
       Flow: flow ? { remainResource: flow.remainResource, userResource: flow.userResource, unit: flow.unit } : null,
       canuseFlowAllUnit: detail?.canuseFlowAllUnit,
       首页: { number: home?.number, unit: home?.unit || home?.newUnit, flowPersent: root?.flowPersent, newUnit: root?.newUnit },
-    }, null, 2).split(tel).join('[手机号]'))
+    }, [tel], 2))
   }
   const v = valid ? resource('voice') : undefined
   const vRemain = num(v?.remainResource), vUsed = num(v?.userResource)

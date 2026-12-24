@@ -1,6 +1,7 @@
 // 中国广电 10099 微信小程序，兼容 ByteValley/NetTool 的 ComponentService。
 import { fetch } from 'scripting'
 import { CmccError, type Account } from './types'
+import { stringifySanitized } from './sanitize'
 
 const URL = 'https://wx.10099.com.cn/contact-web/api/busi/qryUserInfo'
 const key = (tel: string) => 'broadnet.login.' + tel
@@ -124,7 +125,7 @@ export async function loadBroadnet(tel: string) {
   return account(tel, data.userData)
 }
 
-export async function broadnetRaw(tel: string) {
+export async function broadnetRaw(tel: string, tels: string[] = [tel]) {
   const data = await query(saved(tel))
   const u = data.userData
   const { full, tails } = phones(data)
@@ -133,9 +134,9 @@ export async function broadnetRaw(tel: string) {
   for (const k of fields) if (k in u) values[k] = numberOf(u[k]) ?? null
   // 只输出字段结构和白名单数值，不导出手机号、凭证或个人资料。
   const fieldsOf = (obj: any) => Object.keys(obj ?? {}).filter(k => /^[a-zA-Z_][a-zA-Z_0-9]{0,63}$/.test(k) && !/\d{7}/.test(k))
-  return JSON.stringify({
+  return stringifySanitized({
     号码识别: full.length === 1 ? '完整' : full.length > 1 ? '多个候选' : tails.length ? '已脱敏' : '未识别',
     流量单位: 'KB', 语音单位: '分钟', ...values,
     字段: { data: fieldsOf(data), userData: fieldsOf(u), userInfo: fieldsOf(data.userInfo ?? u.userInfo) },
-  }, null, 2)
+  }, [...tels, tel], 2)
 }

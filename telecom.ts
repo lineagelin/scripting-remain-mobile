@@ -7,6 +7,7 @@
 
 import { fetch } from 'scripting'
 import { CmccError, type Account, type FlowPart, type LedgerItem } from './types'
+import { isSensitiveKey, sanitizeText } from './sanitize'
 
 // Keychain: telecom.login.<手机号> = { password, device, token, provinceCode, cityCode }
 // device: 用户做过短信授权的「信任设备」ID, 没授权的新设备用密码登录会报 3006. 授权流程见 telecom_auth.tsx
@@ -45,13 +46,15 @@ export async function loadTelecom(tel: string): Promise<Account> {
   return buildAccount(tel, data, pkg)
 }
 
-/** 诊断: 已知三个查询接口返回的全部字段路径和值, 用来找积分、网龄这类还没接上的数据 */
-export async function telecomRaw(tel: string): Promise<string> {
+/** 诊断: 已知三个查询接口返回的脱敏字段路径和值, 用来找积分、网龄这类还没接上的数据 */
+export async function telecomRaw(tel: string, tels: string[] = [tel]): Promise<string> {
+  const known = [...new Set([tel, ...tels].filter(Boolean))]
   const lines: string[] = []
-  const walk = (x: unknown, path: string): void => {
+  const walk = (x: unknown, path: string, key = ''): void => {
     if (Array.isArray(x)) return x.forEach((v, i) => walk(v, `${path}[${i}]`))
-    if (x && typeof x === 'object') return Object.entries(x).forEach(([k, v]) => walk(v, path ? `${path}.${k}` : k))
-    lines.push(`${path} = ${String(x).slice(0, 40)}`)
+    if (x && typeof x === 'object') return Object.entries(x).forEach(([k, v]) => walk(v, path ? `${path}.${k}` : k, k))
+    const val = isSensitiveKey(key) ? '[已隐藏]' : sanitizeText(String(x ?? ''), known)
+    lines.push(`${path} = ${val.slice(0, 60)}`)
   }
   lines.push('【qryImportantData 主查询】')
   walk(await queryData(tel), '')
@@ -66,7 +69,7 @@ export async function telecomRaw(tel: string): Promise<string> {
     const code = title.split(' ')[0]
     walk((await query(tel, cred, code, fields).catch(e => `失败: ${(e as Error).message}`)) ?? '没有数据 (返回码不是 0000)', '')
   }
-  return lines.join('\n')
+  return sanitizeText(lines.join('\n'), known)
 }
 
 async function queryData(tel: string): Promise<any> {

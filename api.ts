@@ -49,9 +49,10 @@ const [UA, SG, L1, L2, L3, B1, B2, B3] = _s('9/2DpUlEAS3F4YfsETNIcoqwutOxaXYQMti
 export * from './types'
 import { CmccError, type Account, type Carrier, type FlowPart, type LedgerItem } from './types'
 import { mobileFlows } from './mobileFlow'
-import { isBroadnet, loadBroadnet, prepareBroadnet, removeBroadnet, broadnetLogin } from './broadnet'
-import { isUnicom, loadUnicom, saveUnicom, removeUnicom, BOXJS_UNICOM } from './unicom'
-import { isTelecom, loadTelecom, addTelecom, removeTelecom } from './telecom'
+import { isBroadnet, loadBroadnet, prepareBroadnet, removeBroadnet, broadnetLogin, broadnetRaw } from './broadnet'
+import { isUnicom, loadUnicom, saveUnicom, removeUnicom, unicomRaw, BOXJS_UNICOM } from './unicom'
+import { isTelecom, loadTelecom, addTelecom, removeTelecom, telecomRaw } from './telecom'
+import { sanitizeText, sanitizeValue, stringifySanitized } from './sanitize'
 export { telecomRaw } from './telecom'
 
 // ────────────────────────────────────────────────────────────
@@ -114,19 +115,42 @@ async function cmccRaw(tel: string, path: string) {
   return withSession(tel, login, cookie => bizCall(path, query, cookie))
 }
 
-export async function feeRaw(tel: string): Promise<string> {
-  return JSON.stringify(await cmccRaw(tel, P_FEE), null, 1)
+export async function feeRaw(tel: string, tels: string[] = [tel]): Promise<string> {
+  return stringifySanitized(await cmccRaw(tel, P_FEE), [...tels, tel], 2)
 }
 
-export async function flowRaw(tel: string): Promise<string> {
+export async function flowRaw(tel: string, tels: string[] = [tel]): Promise<string> {
   const plan = (await cmccRaw(tel, P_REMAIN))?.newPlanRemainQryRes
   const data = plan?.planRemianFlowListRes ?? { 返回字段: Object.keys(plan ?? {}) }
-  return JSON.stringify(data, (key, value) => {
-    if (/phone|mobile|msisdn|telNum|userName|custName|realName|identity|idCard|token|cookie|password|address/i.test(key)) return '[已隐藏]'
-    if (typeof value === 'string') return value.replace(/1[3-9]\d{9}/g, '[手机号]')
-    if (typeof value === 'number' && /^1[3-9]\d{9}$/.test(String(value))) return '[手机号]'
-    return value
-  }, 2).split(tel).join('[手机号]')
+  return stringifySanitized(data, [...tels, tel], 2)
+}
+
+/** 统一输出单个账号的脱敏诊断信息（跳过缓存，实时查询并脱敏） */
+export async function diagnoseAccount(tel: string, allTels: string[] = []): Promise<string> {
+  const tels = [...new Set([tel, ...allTels].filter(Boolean))]
+  const carrier = carrierOf(tel)
+  let raw: string
+  if (carrier === 'broadnet') raw = await broadnetRaw(tel, tels)
+  else if (carrier === 'unicom') raw = await unicomRaw(tel, tels)
+  else if (carrier === 'telecom') raw = await telecomRaw(tel, tels)
+  else {
+    const login = Keychain.get(KEYCHAIN_LOGIN + tel)
+    if (!login) throw new CmccError('no_cred', '未导入登录凭证')
+    const query = queryFromLogin(login)
+    const catchNonAuth = (e: unknown) => {
+      if (e instanceof CmccError && e.kind === 'auth') throw e
+      return { 错误: sanitizeText((e as Error).message, tels) }
+    }
+    const [fee, flow] = await withSession(tel, login, cookie => Promise.all([
+      bizCall(P_FEE, query, cookie).then(v => sanitizeValue(v, tels), catchNonAuth),
+      bizCall(P_REMAIN, query, cookie).then(r => {
+        const plan = r?.newPlanRemainQryRes
+        return sanitizeValue(plan?.planRemianFlowListRes ?? { 返回字段: Object.keys(plan ?? {}) }, tels)
+      }, catchNonAuth),
+    ]))
+    raw = JSON.stringify({ 话费: fee, 流量: flow }, null, 2)
+  }
+  return sanitizeText(raw, tels)
 }
 
 // 话费 / 流量必需; 积分 / 用户信息失败不影响主流程
