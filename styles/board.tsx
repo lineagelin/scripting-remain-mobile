@@ -120,7 +120,7 @@ function Top(props: { ctx: Ctx; a: Account; index: number }) {
   const sub = [a.user?.brand, levelTag(a)].filter(Boolean).join(' · ')
   return (
     <HStack spacing={6}>
-      <Brand ctx={ctx} size={16} slots={[ctx.slots[props.index] ?? ctx.slots[0]]} iconOnly={tabsFull(ctx)} />
+      <Brand ctx={ctx} size={16} slots={[ctx.slots[props.index] ?? ctx.slots[0]]} iconOnly={tabsFull(ctx) || (ctx.slots.length > 1 && ctx.th.titleMode === 'account')} />
       {ctx.slots.length > 1 ? <Tabs ctx={ctx} index={props.index} /> : <Text font={11} foregroundStyle={ctx.th.t3} lineLimit={1}>{sub}</Text>}
       <Spacer minLength={4} />
       <SyncTap ctx={ctx} t={a.fetchedAt} stale={a.stale} />
@@ -134,13 +134,14 @@ function Top(props: { ctx: Ctx; a: Account; index: number }) {
 function Small(props: { ctx: Ctx; slot: Slot; a: Account; ms: Meter[] }) {
   const { ctx, slot, a, ms } = props
   const { th } = ctx
+  const showNameBelow = ctx.slots.length > 1 && th.titleMode !== 'account'
   return (
     <Root ctx={ctx} spacing={0}>
-      <Header ctx={ctx} />
+      <Header ctx={ctx} slots={[slot]} />
       <HStack alignment="bottom" spacing={8} padding={{ top: 6 }}>
         <VStack alignment="leading" spacing={1}>
           <Num value={a.balance.toFixed(2)} size={25} color={balanceColor(ctx, a)} />
-          <Text font={10} foregroundStyle={a.balance < 0 ? dyn(RED) : th.t3} lineLimit={1} minScaleFactor={0.8}>{[ctx.slots.length > 1 ? slot.name : '', a.balance < 0 ? '已欠费' : ctx.slots.length > 1 ? '' : `本月 ${feeText(a)}`].filter(Boolean).join(' · ')}</Text>
+          <Text font={10} foregroundStyle={a.balance < 0 ? dyn(RED) : th.t3} lineLimit={1} minScaleFactor={0.8}>{[showNameBelow ? slot.name : '', a.balance < 0 ? '已欠费' : showNameBelow ? '' : `本月 ${feeText(a)}`].filter(Boolean).join(' · ')}</Text>
         </VStack>
         <VStack frame={{ maxWidth: 'infinity' }}><Chart ctx={ctx} slot={slot} m={ms[0]} height={26} /></VStack>
       </HStack>

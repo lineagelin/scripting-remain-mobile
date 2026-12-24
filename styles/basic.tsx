@@ -269,14 +269,17 @@ export function LockCircular(props: { ctx: Ctx }) {
 
 export function LockRect(props: { ctx: Ctx }) {
   const { ctx } = props
-  const a = primary(ctx)?.account
+  const slot = primary(ctx) ?? ctx.slots[0]
+  const a = slot?.account
   const g = a?.general
   const fg = lockFg(ctx)
   const dim = ctx.inApp ? 'rgba(255,255,255,0.78)' : undefined
+  const lead = ctx.th.titleMode === 'icon' ? '' : ctx.th.titleMode === 'account' && slot?.name ? slot.name : CARRIER_NAME[carrierOf(ctx)].slice(2)
+  const title = a ? [lead, a.balance < 0 ? '已欠费' : '话费'].filter(Boolean).join(' ') : (lead || CARRIER_NAME[carrierOf(ctx)])
   return (
     <LockPreview ctx={ctx} radius={14}>
       <VStack alignment="leading" spacing={1} frame={{ maxWidth: 'infinity', maxHeight: 'infinity', alignment: 'leading' }} padding={ctx.inApp ? { horizontal: 10 } : 0}>
-        <Text font={11} lineLimit={1} foregroundStyle={dim}>{a ? `${CARRIER_NAME[carrierOf(ctx)].slice(2)} ${a.balance < 0 ? '已欠费' : '话费'}` : CARRIER_NAME[carrierOf(ctx)]}</Text>
+        <Text font={11} lineLimit={1} foregroundStyle={dim}>{title}</Text>
         <Text font={20} fontWeight="semibold" fontDesign="rounded" monospacedDigit lineLimit={1} minScaleFactor={0.6} foregroundStyle={fg}>{a ? `¥${a.balance.toFixed(2)}` : '-'}</Text>
         {g?.totalMB ? <Gauge value={g.remainMB / g.totalMB} min={0} max={1} label={<Text>{`通用剩 ${formatFlow(g.remainMB)}`}</Text>} gaugeStyle="accessoryLinearCapacity" /> : g ? <Text>{`流量剩 ${formatFlow(g.remainMB)}`}</Text> : null}
       </VStack>

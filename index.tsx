@@ -134,7 +134,7 @@ function Home() {
         <NavigationStack><AccountsTab {...shared} close={close} /></NavigationStack>
       </Tab>
       <Tab title="设置" systemImage="gearshape.fill" value={2}>
-        <NavigationStack><SettingsTab slots={slots} close={close} /></NavigationStack>
+        <NavigationStack><SettingsTab slots={slots} close={close} onChanged={onChanged} /></NavigationStack>
       </Tab>
     </TabView>
   )
@@ -886,8 +886,9 @@ export function DiagnosticsPage(props: { slots: Slot[] }) {
   )
 }
 
-function SettingsTab(props: { slots: Slot[]; close: any }) {
+function SettingsTab(props: { slots: Slot[]; close: any; onChanged?: () => void }) {
   const [prefs, setPrefsState] = useState<DataPrefs>(getData())
+  const [look, setLookState] = useState<Look>(getLook())
   const version = Script.metadata.version ?? '-'
 
   function update(patch: Partial<DataPrefs>) {
@@ -895,6 +896,14 @@ function SettingsTab(props: { slots: Slot[]; close: any }) {
     setPrefsState(next)
     setData(next)
     Widget.reloadAll()
+  }
+
+  function updateLook(patch: Partial<Look>) {
+    const next = { ...look, ...patch }
+    setLookState(next)
+    setLook(next)
+    Widget.reloadAll()
+    props.onChanged?.()
   }
 
   const cron = typeof prefs.refresh === 'string' ? prefs.refresh : undefined
@@ -946,6 +955,23 @@ function SettingsTab(props: { slots: Slot[]; close: any }) {
         </VStack>
         <SettingRow icon="shippingbox" title="BoxJS 域名">
           <TextField title={DEFAULT_HOST} prompt={DEFAULT_HOST} value={prefs.host} onChanged={(v: string) => update({ host: v })} multilineTextAlignment="trailing" />
+        </SettingRow>
+      </Section>
+      <Section header={<Text>样式</Text>}>
+        <SettingRow icon="tag" title="卡片标题">
+          <HStack spacing={5}>
+            {([['carrier', '运营商'], ['account', '账户名'], ['icon', '隐藏']] as const).map(([mode, label]) => {
+              const active = look.titleMode === mode
+              return (
+                <Button key={mode} buttonStyle="plain" action={() => { if (!active) updateLook({ titleMode: mode }) }}>
+                  <Text font={13} fontWeight="medium" lineLimit={1}
+                    foregroundStyle={active ? 'white' : 'systemBlue'}
+                    padding={{ horizontal: 9, vertical: 6 }}
+                    background={<Capsule fill={active ? 'systemBlue' : 'systemGroupedBackground'} />}>{label}</Text>
+                </Button>
+              )
+            })}
+          </HStack>
         </SettingRow>
       </Section>
       <Section header={<Text>关于</Text>}>

@@ -13,11 +13,12 @@ import { readPage } from './app_intents'
 
 async function main() {
   const family = Widget.family as Family
+  const page = readPage()
   const { style: name, accounts } = parseParam(Widget.parameter)
   const style = resolveStyle(name, family, accounts.length)
-  const slots = await loadSlots(style, accounts, 10_000)
+  const slots = await loadSlots(style, accounts, 10_000, page)
   Widget.present(
-    renderStyle(style, family, { inApp: false, slots, look: getLook(), page: readPage() }),
+    renderStyle(style, family, { inApp: false, slots, look: getLook(), page }),
     { policy: 'after', date: nextRefresh(getData().refresh) },
   )
 }

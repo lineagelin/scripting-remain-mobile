@@ -52,6 +52,8 @@ export function setName(tel: string, name: string) {
 // ────────────────────────────────────────────────────────────
 // 外观: 素净 (跟随系统) / 自定义 (纯色或图片), 和 loon-panel 相同
 // ────────────────────────────────────────────────────────────
+export type TitleMode = 'carrier' | 'account' | 'icon'
+
 export type Look = {
   mode: 'plain' | 'custom'
   bgType: 'color' | 'image'
@@ -62,9 +64,10 @@ export type Look = {
   accent: Color
   text: 'auto' | 'white' | 'black' | 'custom'   // 自动: 纯色按亮度选黑白, 图片用白
   textColor: Color     // text 为 custom 时用
+  titleMode: TitleMode // 小组件左上角标题: 运营商名 / 账户名
 }
 const LOOK_KEY = 'cmcc.look'
-export const DEFAULT_LOOK: Look = { mode: 'plain', bgType: 'color', color: '#1E2028', image: '', blur: 6, dim: 0.3, accent: '#0A84FF', text: 'auto', textColor: '#FFFFFF' }
+export const DEFAULT_LOOK: Look = { mode: 'plain', bgType: 'color', color: '#1E2028', image: '', blur: 6, dim: 0.3, accent: '#0A84FF', text: 'auto', textColor: '#FFFFFF', titleMode: 'carrier' }
 export const getLook = () => read<Look>(LOOK_KEY, DEFAULT_LOOK)
 export const setLook = (l: Look) => write(LOOK_KEY, l)
 

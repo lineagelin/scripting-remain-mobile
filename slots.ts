@@ -10,12 +10,25 @@ import type { Slot } from './ui'
 const CARRIER_SHORT: Record<Carrier, string> = { cmcc: '移动', unicom: '联通', telecom: '电信', broadnet: '广电' }
 const defaultName = (carrier: Carrier, tel: string) => `${CARRIER_SHORT[carrier]} ${tel.slice(-4)}`
 
-/** 单号样式取参数里第一个号 (没写取第一个导入的号); 多号样式取参数里的号, 没写取全部. limit 见 loadAccount */
-export async function loadSlots(style: StyleDef, refs: AccountRef[], limit?: number): Promise<Slot[]> {
+/** 未指定尾号时单号样式也保留账号槽位顺序(仅联网查当前页账号), 方便点击图标切换账户 */
+export async function loadSlots(style: StyleDef, refs: AccountRef[], limit?: number, page = 0): Promise<Slot[]> {
   const tels = listAccounts()
   const names = getNames()
   if (!tels.length) return [{ name: '知余', tel: '', carrier: 'cmcc', error: new CmccError('no_cred', '未导入登录凭证') }]
   const multi = MULTI.includes(style.id)
+  if (!multi && !refs.length && tels.length > 1) {
+    const active = ((page % tels.length) + tels.length) % tels.length
+    return Promise.all(tels.map(async (tel, i): Promise<Slot> => {
+      const carrier = carrierOf(tel)
+      const name = names[tel] ?? defaultName(carrier, tel)
+      if (i !== active) return { name, tel, carrier, account: readCache(tel) ?? undefined, hist: histOf(tel) }
+      try {
+        return { name, tel, carrier, account: await loadAccount(tel, limit), hist: histOf(tel) }
+      } catch (e) {
+        return { name, tel, carrier, error: e as Error }
+      }
+    }))
+  }
   const want: AccountRef[] = multi
     ? (refs.length ? refs : tels.map(t => ({ tail: t })))
     : [refs[0] ?? { tail: tels[0] }]

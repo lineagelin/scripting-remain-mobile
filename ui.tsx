@@ -6,8 +6,8 @@ import type { Color, DynamicShapeStyle } from 'scripting'
 
 import { formatFlow, CmccError, type Account, type Carrier } from './api'
 import type { Hist, Key } from './history'
-import type { Look, Family } from './settings'
-import { RefreshIntent, PageSetIntent } from './app_intents'
+import type { Look, Family, TitleMode } from './settings'
+import { RefreshIntent, PageIntent, PageSetIntent } from './app_intents'
 
 // ─────────────────────────────────────────────────────────────
 // 配色: 素净 = 浅白 / 深灰, 只有进度条和状态带颜色
@@ -32,6 +32,7 @@ const PLAIN = {
 
 export type Theme = {
   custom: boolean
+  titleMode: TitleMode
   bg: Paint; card: Paint; border: Paint; t1: Paint; t2: Paint; t3: Paint; track: Paint
   accent: Color
   image?: { path: string; blur: number; dim: number }
@@ -66,10 +67,12 @@ export function withAlpha(c: Color, a: number): Color {
 }
 
 export function makeTheme(look: Look): Theme {
+  const titleMode: TitleMode = look.titleMode ?? 'carrier'
   if (look.mode === 'plain') {
     const r = (x: Pair) => x as DynamicShapeStyle
     return {
       custom: false,
+      titleMode,
       bg: r(PLAIN.bg), card: r(PLAIN.card), border: r(PLAIN.border), t1: r(PLAIN.t1), t2: r(PLAIN.t2), t3: r(PLAIN.t3),
       track: r(PLAIN.track), accent: '#0A84FF', trackPair: PLAIN.track, inkPair: PLAIN.t1,
     }
@@ -82,6 +85,7 @@ export function makeTheme(look: Look): Theme {
   const track = dark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.1)'
   return {
     custom: true,
+    titleMode,
     bg: image ? '#000000' : look.color,
     card: dark ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.6)',
     border: ink(dark ? 0.14 : 0.08),
@@ -110,8 +114,11 @@ export type Ctx = {
   page: number          // 多号翻页当前页
 }
 
-/** 第一个查到数据的号 */
-export const primary = (ctx: Ctx) => ctx.slots.find(s => s.account) as (Slot & { account: Account }) | undefined
+/** 当前页对应的有效号 (默认第一个查到数据的号) */
+export const primary = (ctx: Ctx) => {
+  const cur = ctx.slots[pageIndex(ctx)]
+  return (cur?.account ? cur : ctx.slots.find(s => s.account)) as (Slot & { account: Account }) | undefined
+}
 
 export const hhmm = (t: number) => {
   const d = new Date(t)
@@ -295,16 +302,27 @@ export function Logo(props: { size: number; carrier: Carrier }) {
   return <Image imageUrl={url} resizable frame={{ width: props.size, height: props.size }} />
 }
 
-/** 图标 + 运营商名; 多个号混着几家、或还没有账号时用通用图标和「我的号码」 */
+/** 图标 + 运营商名 (或账户名 / 仅图标); 多号单卡时点图标或标题可切换下一个账户 */
 export function Brand(props: { ctx: Ctx; size: number; slots: Slot[]; iconOnly?: boolean }) {
   const kinds = [...new Set(props.slots.filter(s => s.tel).map(s => s.carrier))]
   const one = kinds.length === 1 ? kinds[0] : undefined
-  return (
+  const single = props.slots.length === 1 ? props.slots[0] : undefined
+  const hideText = props.iconOnly || props.ctx.th.titleMode === 'icon'
+  const label = !one
+    ? '我的号码'
+    : props.ctx.th.titleMode === 'account' && single?.name
+      ? single.name
+      : CARRIER_NAME[one]
+  const body = (
     <HStack spacing={props.size > 16 ? 5 : 6}>
       {one ? <Logo size={props.size} carrier={one} /> : <Image systemName="simcard.2.fill" font={props.size * 0.8} foregroundStyle={props.ctx.th.t2} />}
-      {props.iconOnly ? null : <Text font={12} fontWeight="semibold" foregroundStyle={props.ctx.th.t1} lineLimit={1} minScaleFactor={0.85}>{one ? CARRIER_NAME[one] : '我的号码'}</Text>}
+      {hideText ? null : <Text font={12} fontWeight="semibold" foregroundStyle={props.ctx.th.t1} lineLimit={1} minScaleFactor={0.85}>{label}</Text>}
     </HStack>
   )
+  if (!props.ctx.inApp && props.ctx.slots.length > 1 && props.slots.length === 1) {
+    return <Button intent={PageIntent({ step: 1 })} buttonStyle="plain">{body}</Button>
+  }
+  return body
 }
 
 /** 运营商图标 + 号码备注, 同屏多个号时标在每个号前面 */

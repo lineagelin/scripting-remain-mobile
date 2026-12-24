@@ -126,7 +126,7 @@ export function PagerStyle(props: { ctx: Ctx }) {
   const a = s.account
   const top = (
     <HStack spacing={6}>
-      <Brand ctx={ctx} size={16} slots={[s]} iconOnly={tabsFull(ctx)} />
+      <Brand ctx={ctx} size={16} slots={[s]} iconOnly={tabsFull(ctx) || (slots.length > 1 && ctx.th.titleMode === 'account')} />
       <Tabs ctx={ctx} index={i} />
       <Spacer minLength={4} />
       {slots.length > 1 ? <PageTap ctx={ctx} step={1} icon="chevron.right" /> : null}
