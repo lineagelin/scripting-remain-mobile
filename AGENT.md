@@ -4,7 +4,7 @@
 
 - [Scripting 官方文档](https://scriptingapp.github.io/zh/)和[小组件入门](https://scriptingapp.github.io/zh/guide/Widget/Widget%20Quick%20Start)。账号、详情与设置在 `index.tsx`，卡片按 `styles/index.tsx` 的尺寸映射定位，多号同屏在 `styles/board.tsx` 的 DualBoardStyle。
 
-- 远程仓库 [lineagelin/scripting-remain-mobile](https://github.com/lineagelin/scripting-remain-mobile)，默认分支 main。四网图标存放在 `assets/<carrier>.png`。手机端 `ui.tsx` 从该仓库 main 分支读取，打包时直接读取本地 PNG。替换图标后需推送到 main 才能更新手机端资源。
+- 远程仓库 [lineagelin/scripting-remain-mobile](https://github.com/lineagelin/scripting-remain-mobile)，默认分支 main。四网透明图标存放在 `assets/<carrier>.png`，来自 [anker1209/icon](https://github.com/anker1209/icon) 的 zgyd、zglt、zgdx、zggd 四张 PNG，分别对应移动、联通、电信、广电。手机端 `ui.tsx` 从该仓库 main 分支读取，打包时直接读取本地 PNG。替换图标后需推送到 main 才能更新手机端资源。
 
 - 本目录为独立 Git 仓库，与同级 patch 分开维护。入口 index.tsx，组件 widget.tsx。保留原项目 LICENSE 和 README 致谢。
 - script.json 是版本来源，首版 0.0.1。每次新版本只将末位加 1（0.0.2、0.0.3…）。运行 python package.py 打包当前版本，python package.py --next 发布下一个本地版本。产物在上一级目录。

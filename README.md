@@ -84,7 +84,7 @@
 
 知余基于 [MaYIHEI/patch](https://github.com/MaYIHEI/patch) 的三网组件独立开发，保留原项目 [MIT 许可](LICENSE)。
 
-[运营商图标](assets/)中，移动、联通、电信来自 [MaYIHEI/pin](https://github.com/MaYIHEI/pin/tree/main/app)，广电来自 [sooyaaabo/IconLibrary](https://github.com/sooyaaabo/IconLibrary/blob/main/App/ChinaBroadnet.png)。图标及商标归各自权利人所有。
+[四网透明图标](assets/)来自 [anker1209/icon](https://github.com/anker1209/icon)，图标及商标归各自权利人所有。
 
 广电查询、BoxJS 插件和移动分包统计参考 [ByteValley/NetTool](https://github.com/ByteValley/NetTool/tree/main/Scripting/Source)。联通和电信还参考了以下项目。
 

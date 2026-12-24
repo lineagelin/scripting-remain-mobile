@@ -290,7 +290,7 @@ export const carrierOf = (ctx: Ctx): Carrier => (primary(ctx) ?? ctx.slots[0])?.
 
 export function Logo(props: { size: number; carrier: Carrier }) {
   const url = `https://raw.githubusercontent.com/lineagelin/scripting-remain-mobile/main/assets/${props.carrier}.png`
-  return <Image imageUrl={url} resizable frame={{ width: props.size, height: props.size }} clipShape={{ type: 'rect', cornerRadius: props.size * 0.27 }} />
+  return <Image imageUrl={url} resizable frame={{ width: props.size, height: props.size }} />
 }
 
 /** 图标 + 运营商名; 多个号混着几家、或还没有账号时用通用图标和「我的号码」 */
