@@ -1,11 +1,14 @@
 // remain-mobile / slots.ts
 // 按样式和参数决定查哪几个号; 小组件和 App 内预览共用
 
-import { loadAccount, listAccounts, readCache, carrierOf, CmccError } from './api'
+import { loadAccount, listAccounts, readCache, carrierOf, CmccError, type Carrier } from './api'
 import { histOf } from './history'
 import { getNames } from './settings'
 import { MULTI, type AccountRef, type StyleDef } from './styles/index'
 import type { Slot } from './ui'
+
+const CARRIER_SHORT: Record<Carrier, string> = { cmcc: '移动', unicom: '联通', telecom: '电信', broadnet: '广电' }
+const defaultName = (carrier: Carrier, tel: string) => `${CARRIER_SHORT[carrier]} ${tel.slice(-4)}`
 
 /** 单号样式取参数里第一个号 (没写取第一个导入的号); 多号样式取参数里的号, 没写取全部. limit 见 loadAccount */
 export async function loadSlots(style: StyleDef, refs: AccountRef[], limit?: number): Promise<Slot[]> {
@@ -18,9 +21,9 @@ export async function loadSlots(style: StyleDef, refs: AccountRef[], limit?: num
     : [refs[0] ?? { tail: tels[0] }]
   return Promise.all(want.map(async (r): Promise<Slot> => {
     const tel = tels.find(t => t.endsWith(r.tail)) ?? ''
-    // 参数里写的备注优先, 其次设置页的备注
-    const name = r.name ?? names[tel] ?? `尾号 ${(tel || r.tail).slice(-4)}`
     const carrier = carrierOf(tel)
+    // 参数里写的备注优先, 其次设置页的备注, 默认「运营商 尾号」
+    const name = r.name ?? names[tel] ?? defaultName(carrier, tel || r.tail)
     try {
       return { name, tel, carrier, account: await loadAccount(r.tail, limit), hist: tel ? histOf(tel) : undefined }
     } catch (e) {
@@ -32,7 +35,10 @@ export async function loadSlots(style: StyleDef, refs: AccountRef[], limit?: num
 /** 打开 App 时先显示上次的查询结果, 联网回来再刷新, 免得账号页先空几秒 */
 export function cachedSlots(): Slot[] {
   const names = getNames()
-  return listAccounts().map(tel => ({ name: names[tel] ?? `尾号 ${tel.slice(-4)}`, tel, carrier: carrierOf(tel), account: readCache(tel) ?? undefined, hist: histOf(tel) }))
+  return listAccounts().map(tel => {
+    const carrier = carrierOf(tel)
+    return { name: names[tel] ?? defaultName(carrier, tel), tel, carrier, account: readCache(tel) ?? undefined, hist: histOf(tel) }
+  })
 }
 
 /** 示例: 样式库预览用; 三家运营商各有, 主号通用、定向、语音都有, 副号欠费 */
@@ -66,25 +72,38 @@ export function sampleSlots(): Slot[] {
         planName: '畅越全国冰激凌套餐-48元档', balance: 52.3, monthFee: 29, phoneTail: '0003', stale: false, fetchedAt: now, points: 830,
         general: { totalMB: 133120, usedMB: 46080, remainMB: 87040 },
         voice: { total: 200, used: 112, remain: 88 },
-        user: { brand: '冰激凌', member: '铂金会员', channel: '上海联通', netYears: 5.6 },
+        sms: { total: 300, used: 0, remain: 300 },
+        cloud: { totalMB: 61440, usedMB: 0, remainMB: 61440 },
+        user: { brand: '冰激凌', member: '铂金会员', channel: '上海联通', netYears: 5.6, credit: 95 },
+        ledger: [
+          { name: '流量随意享套餐费', amount: 48, time: now - 3600_000 },
+          { name: '流量叠加包月套餐费', amount: 15, time: now - 3600_000 },
+        ],
       },
     },
     {
-      name: '电信号', tel: '13300000004', carrier: 'telecom', hist,
+      name: '电信 0004', tel: '13300000004', carrier: 'telecom', hist,
       account: {
-        planName: '星卡（39元日租版）', balance: 86, monthFee: 39.1, phoneTail: '0004', stale: false, fetchedAt: now, points: 2958,
+        planName: '5G全家福天翼标准套餐（329元）', balance: 86, monthFee: 39.1, phoneTail: '0004', stale: false, fetchedAt: now, points: 2958,
         general: { totalMB: 81920, usedMB: 6144, remainMB: 75776 },
         voice: { total: 300, used: 20, remain: 280 },
+        cloud: { totalMB: 61440, usedMB: 3297, remainMB: 58143 },
+        shareCount: 6,
         user: { brand: '星卡' },
+        ledger: [
+          { name: '5G全家福229元融合套餐', amount: 172.96, time: now - 3600_000 },
+          { name: '天翼助理功能费', amount: 3.68, time: now - 3600_000 },
+        ],
       },
     },
     {
-      name: '广电号', tel: '19200000002', carrier: 'broadnet', hist,
+      name: '广电 0002', tel: '19200000002', carrier: 'broadnet', hist,
       account: {
-        balance: 12.6, phoneTail: '0002', stale: false, fetchedAt: now,
+        planName: '福兔卡', balance: 12.6, phoneTail: '0002', stale: false, fetchedAt: now,
         general: { totalMB: 5120, usedMB: 1100, remainMB: 4020 },
-        voice: { total: 100, used: 62, remain: 38 },
-        user: { brand: '广电套餐' },
+        voice: { total: 0, used: 0, remain: 0 },
+        sms: { remain: 0 },
+        user: { brand: '广电套餐', starLevel: 1, netYears: 3.6 },
       },
     },
   ]

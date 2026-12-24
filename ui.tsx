@@ -144,12 +144,12 @@ export function metersOf(a: Account): Meter[] {
     if (f) out.push({ key, label: f.estimated ? label + '(估)' : label, remain: f.remainMB, total: f.totalMB, used: f.usedMB, percent: f.totalMB ? (f.remainMB / f.totalMB) * 100 : undefined })
   }
   const v = a.voice
-  if (v && v.total !== 0) out.push({ key: 'voice', label: '语音', remain: v.remain, total: v.total, used: v.used, percent: v.total ? (v.remain / v.total) * 100 : undefined })
+  if (v) out.push({ key: 'voice', label: '语音', remain: v.remain, total: v.total, used: v.used, percent: v.total ? (v.remain / v.total) * 100 : undefined })
   return out
 }
 
 /** 流量按 G / M, 语音按分钟 */
-export const amount = (key: Key, v: number) => (key === 'voice' ? `${Math.round(v)}分` : formatFlow(v))
+export const amount = (key: Key, v: number) => (key === 'voice' ? `${Math.round(v)}分钟` : formatFlow(v))
 
 /** 窄格子用的短写: 64.84G → 64G, 不到 10G 留一位小数 4.38G → 4.4G */
 export const shortAmount = (key: Key, v: number) =>
@@ -218,6 +218,7 @@ export type Forecast = {
 }
 
 export function forecast(m: Meter, hist?: Hist): Forecast {
+  if (m.total === 0) return { perDay: 0, avg: null, runOut: null, shortDays: 0 }
   const mo = month()
   const avg = hist?.avg(m.key) ?? null
   const runOut = avg && avg > 0 ? Date.now() + (m.remain / avg) * 86_400_000 : null
@@ -232,7 +233,8 @@ export function forecast(m: Meter, hist?: Hist): Forecast {
 
 /** 最紧张的一项: 先比会不会在月底前用完, 再比剩余比例 */
 export function tightest(ms: Meter[], hist?: Hist): { m: Meter; f: Forecast } | undefined {
-  return ms.map(m => ({ m, f: forecast(m, hist) }))
+  const active = ms.filter(m => m.total !== 0)
+  return (active.length ? active : ms).map(m => ({ m, f: forecast(m, hist) }))
     .sort((a, b) => (a.f.runOut ?? Infinity) - (b.f.runOut ?? Infinity) || (a.m.percent ?? Infinity) - (b.m.percent ?? Infinity))[0]
 }
 
@@ -355,7 +357,7 @@ export function MeterStack(props: { ctx: Ctx; ms: Meter[]; total?: boolean }) {
   return (
     <VStack spacing={6}>
       <MeterLine ctx={ctx} m={ms[0]} total={total} />
-      <HStack spacing={8}>{ms.slice(1, 3).map(m => <MeterLine ctx={ctx} m={m} font={11} bar={4} />)}</HStack>
+      <HStack spacing={6}>{ms.slice(1, 3).map(m => <MeterLine ctx={ctx} m={m} font={10} bar={4} />)}</HStack>
     </VStack>
   )
 }
@@ -389,7 +391,7 @@ export function Tabs(props: { ctx: Ctx; index: number }) {
         const pill = (
           <Text font={11} fontWeight={on ? 'semibold' : 'regular'} foregroundStyle={on ? th.bg : th.t2} lineLimit={1} minScaleFactor={0.8}
             padding={{ horizontal: full ? 7 : 9, vertical: 3 }} background={<Capsule fill={on ? th.t1 : th.card} />}>
-            {s.name.replace(/^尾号 /, '')}
+            {s.name.replace(/^(?:尾号|移动|联通|电信|广电)\s+/, '')}
           </Text>
         )
         return ctx.inApp || on ? pill : <Button intent={PageSetIntent({ page: i })} buttonStyle="plain">{pill}</Button>
@@ -499,13 +501,14 @@ export function VBar(props: { ctx: Ctx; percent?: number; width?: number }) {
 /** 一行额度: 标签 + 剩余 (+ 总量), 下面进度条 */
 export function MeterLine(props: { ctx: Ctx; m: Meter; font?: number; bar?: number; total?: boolean; tick?: number; note?: string }) {
   const { ctx, m } = props
+  const compact = (props.font ?? 13) <= 10
   return (
     <VStack alignment="leading" spacing={3} frame={{ maxWidth: 'infinity' }}>
       <HStack alignment="lastTextBaseline" spacing={2}>
-        <Label ctx={ctx} text={m.label} />
-        <Spacer minLength={4} />
+        <Text font={compact ? 9.5 : 11} foregroundStyle={ctx.th.t2} lineLimit={1} minScaleFactor={0.8} layoutPriority={1}>{m.label}</Text>
+        <Spacer minLength={compact ? 2 : 4} />
         <Num value={amount(m.key, m.remain)} size={props.font ?? 13} color={ctx.th.t1} />
-        {props.total && m.total !== undefined ? <Text font={10} foregroundStyle={ctx.th.t3} lineLimit={1}>{`/${totalText(m.key, m.total)}`}</Text> : null}
+        {props.total && m.total ? <Text font={10} foregroundStyle={ctx.th.t3} lineLimit={1}>{`/${totalText(m.key, m.total)}`}</Text> : null}
       </HStack>
       <Bar ctx={ctx} percent={m.percent} height={props.bar ?? 5} tick={props.tick} />
       {props.note ? <Text font={10} foregroundStyle={ctx.th.t3} lineLimit={1} minScaleFactor={0.8}>{props.note}</Text> : null}

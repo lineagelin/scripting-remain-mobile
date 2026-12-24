@@ -231,7 +231,7 @@ function TableMedium(props: { ctx: Ctx; slots: Slot[] }) {
   return (
     <Root ctx={ctx} spacing={2}>
       <ManyTop ctx={ctx} slots={slots} />
-      {row('', s => <NameTag ctx={ctx} slot={{ ...s, name: s.name.replace(/^尾号 /, '') }} />)}
+      {row('', s => <NameTag ctx={ctx} slot={{ ...s, name: s.name.replace(/^(?:尾号|移动|联通|电信|广电)\s+/, '') }} />)}
       <RowLine ctx={ctx} />
       {row('余额', s => (s.account
         ? <Num value={s.account.balance.toFixed(2)} size={14} color={balanceColor(ctx, s.account)} />
@@ -268,7 +268,7 @@ export function TableStyle(props: { ctx: Ctx }) {
       <ManyTop ctx={ctx} slots={slots} />
       {row('', s => [
         <Logo size={20} carrier={s.carrier} />,
-        <Text font={11} fontWeight="semibold" foregroundStyle={th.t1} lineLimit={1} minScaleFactor={0.7}>{s.name.replace(/^尾号 /, '')}</Text>,
+        <Text font={11} fontWeight="semibold" foregroundStyle={th.t1} lineLimit={1} minScaleFactor={0.7}>{s.name.replace(/^(?:尾号|移动|联通|电信|广电)\s+/, '')}</Text>,
       ], true)}
       <RowLine ctx={ctx} />
       {row('余额', s => (s.account

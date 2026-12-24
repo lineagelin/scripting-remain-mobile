@@ -25,7 +25,7 @@ function MeterCard(props: { ctx: Ctx; m: Meter; detail?: boolean; big?: boolean;
         <Label ctx={ctx} text={m.label} />
         <Spacer />
         <Num value={amount(m.key, m.remain)} size={props.big ? 22 : props.roomy ? 20 : 17} color={ctx.th.t1} />
-        <Text font={11} foregroundStyle={ctx.th.t3}>{m.total === undefined ? '' : `/${totalText(m.key, m.total)}`}</Text>
+        <Text font={11} foregroundStyle={ctx.th.t3}>{!m.total ? '' : `/${totalText(m.key, m.total)}`}</Text>
       </HStack>
       <Bar ctx={ctx} percent={m.percent} height={props.big ? 8 : props.roomy ? 7 : 5} />
       {props.detail && m.used !== undefined && m.percent !== undefined ? <Text font={11} foregroundStyle={ctx.th.t3} lineLimit={1} minScaleFactor={0.8}>{`已用 ${amount(m.key, m.used)} · 剩 ${Math.round(m.percent)}%`}</Text> : null}
@@ -42,7 +42,7 @@ function SlimCard(props: { ctx: Ctx; m: Meter }) {
         <Label ctx={ctx} text={m.label} />
         <Spacer />
         <Num value={amount(m.key, m.remain)} size={14} color={ctx.th.t1} />
-        <Text font={10} foregroundStyle={ctx.th.t3}>{m.total === undefined ? '' : `/${totalText(m.key, m.total)}`}</Text>
+        <Text font={10} foregroundStyle={ctx.th.t3}>{!m.total ? '' : `/${totalText(m.key, m.total)}`}</Text>
       </HStack>
       <Bar ctx={ctx} percent={m.percent} height={4} />
     </Cell>

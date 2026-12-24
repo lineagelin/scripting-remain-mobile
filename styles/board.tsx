@@ -18,6 +18,7 @@ const feeText = (a: Account) => (a.monthFee !== undefined ? `¥${a.monthFee.toFi
 
 /** 预测的一句短话: 几号用完 (红) / 够到月底 / 每天可用多少 */
 export function planShort(m: Meter, slot: Slot): { text: string; bad: boolean } {
+  if (m.total === 0) return { text: '', bad: false }
   const f = forecast(m, slot.hist)
   if (f.runOut) return { text: `${new Date(f.runOut).getDate()}日用完`, bad: true }
   if (f.avg !== null) return { text: '够到月底', bad: false }
@@ -41,7 +42,7 @@ function MeterRow(props: { ctx: Ctx; m: Meter; slot: Slot; detail?: string; noTo
       <Text font={props.big ? 13 : 12} fontWeight="medium" foregroundStyle={th.t1} frame={{ width: 28, alignment: 'leading' }}>{m.label}</Text>
       <VStack alignment="leading" spacing={3} frame={{ maxWidth: 'infinity' }}>
         <HStack spacing={2}>
-          <Text font={props.big ? 11 : 10} monospacedDigit foregroundStyle={th.t2} lineLimit={1} minScaleFactor={0.85}>{props.noTotal || m.total === undefined ? amount(m.key, m.remain) : `${amount(m.key, m.remain)} / ${totalText(m.key, m.total)}`}</Text>
+          <Text font={props.big ? 11 : 10} monospacedDigit foregroundStyle={th.t2} lineLimit={1} minScaleFactor={0.85}>{props.noTotal || !m.total ? amount(m.key, m.remain) : `${amount(m.key, m.remain)} / ${totalText(m.key, m.total)}`}</Text>
           <Spacer minLength={4} />
           {props.planBelow ? null : <Text font={10} fontWeight="medium" foregroundStyle={plan.bad ? dyn(RED) : th.t3} lineLimit={1}>{plan.text}</Text>}
         </HStack>
@@ -64,7 +65,7 @@ function HeroMeter(props: { ctx: Ctx; m: Meter; slot: Slot; size: number }) {
         <Label ctx={ctx} text={m.label} />
         <Spacer minLength={4} />
         <Num value={amount(m.key, m.remain)} size={props.size} color={ctx.th.t1} />
-        <Text font={11} foregroundStyle={ctx.th.t3}>{m.total === undefined ? '' : `/${totalText(m.key, m.total)}`}</Text>
+        <Text font={11} foregroundStyle={ctx.th.t3}>{!m.total ? '' : `/${totalText(m.key, m.total)}`}</Text>
       </HStack>
       <Bar ctx={ctx} percent={m.percent} height={7} tick={(1 - month().elapsed) * 100} />
       <HStack>
@@ -170,7 +171,7 @@ function Small(props: { ctx: Ctx; slot: Slot; a: Account; ms: Meter[] }) {
               <HStack spacing={6}>
                 <Text font={11} foregroundStyle={th.t2} frame={{ width: 24, alignment: 'leading' }}>{m.label}</Text>
                 <Bar ctx={ctx} percent={m.percent} height={5} />
-                <Text font={11} fontWeight="semibold" fontDesign="rounded" monospacedDigit foregroundStyle={plan.bad ? dyn(RED) : th.t1} lineLimit={1} frame={{ width: 50, alignment: 'trailing' }}>{plan.bad ? plan.text.replace('用完', '完') : shortAmount(m.key, m.remain)}</Text>
+                <Text font={11} fontWeight="semibold" fontDesign="rounded" monospacedDigit foregroundStyle={plan.bad ? dyn(RED) : th.t1} lineLimit={1} minScaleFactor={0.8} frame={{ width: 50, alignment: 'trailing' }}>{plan.bad ? plan.text.replace('用完', '完') : shortAmount(m.key, m.remain)}</Text>
               </HStack>
             )
           })}
@@ -479,7 +480,7 @@ function ManyRows(props: { ctx: Ctx; slots: Slot[] }) {
 export function DualBoardStyle(props: { ctx: Ctx }) {
   const { ctx } = props
   const slots = ctx.slots.slice(0, 4).map(s => ({
-    ...s, name: s.name.replace(/^尾号\s+(\d{4})$/, '$1'),
+    ...s, name: s.name.replace(/^(?:尾号|移动|联通|电信|广电)\s+(\d{4})$/, '$1'),
   }))
   if (!slots.some(s => s.account)) return <NoData ctx={ctx} />
   if (slots.length < 2) return <Root ctx={ctx}><ErrorBox ctx={ctx} error={new Error('导入两个号后可用, 或在参数里填两个尾号')} /></Root>
