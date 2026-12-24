@@ -20,14 +20,24 @@ const write = (key: string, v: unknown) => AppStorage.set(key, JSON.stringify(v)
 // ────────────────────────────────────────────────────────────
 // 数据: BoxJS 域名 + 刷新计划
 // ────────────────────────────────────────────────────────────
+export const DEFAULT_HOST = 'boxjs.com'
 /** 数字仅用于兼容无法等价转换为 Cron 的旧间隔（分钟）。 */
 export type DataPrefs = { host: string; refresh: string | number }
 const DATA_KEY = 'cmcc.data'
+export const boxjsHost = (host?: string) => (host ?? '').trim() || DEFAULT_HOST
 export function getData(): DataPrefs {
-  const data = read<DataPrefs>(DATA_KEY, { host: 'boxjs.com', refresh: DEFAULT_CRON })
-  return { ...data, refresh: migrateRefresh(data.refresh) }
+  const data = read<DataPrefs>(DATA_KEY, { host: '', refresh: DEFAULT_CRON })
+  const host = (data.host ?? '').trim()
+  return {
+    ...data,
+    host: host.toLowerCase() === DEFAULT_HOST ? '' : host,
+    refresh: migrateRefresh(data.refresh),
+  }
 }
-export const setData = (p: DataPrefs) => write(DATA_KEY, { ...p, host: p.host.trim() || 'boxjs.com' })
+export function setData(p: DataPrefs) {
+  const host = p.host.trim()
+  write(DATA_KEY, { ...p, host: host.toLowerCase() === DEFAULT_HOST ? '' : host })
+}
 
 // ────────────────────────────────────────────────────────────
 // 账号备注: 手机号 → 备注名

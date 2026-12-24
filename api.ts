@@ -335,11 +335,12 @@ function writeCache(tel: string, account: Account): void {
 // 配置写入 — 供配置脚本 (index.tsx) 调用
 // ────────────────────────────────────────────────────────────
 async function readBoxJS(host: string, key: string): Promise<string> {
+  const target = host.trim() || 'boxjs.com'
   let res: Response
   try {
-    res = await fetch(`https://${host}/query/data/${key}`)
+    res = await fetch(`https://${target}/query/data/${key}`)
   } catch (e) {
-    throw new CmccError('network', `连不上 BoxJS (${host}), 确认 Loon 已开启: ${(e as Error).message}`)
+    throw new CmccError('network', `连不上 BoxJS (${target}), 确认 Loon 已开启: ${(e as Error).message}`)
   }
   if (!res.ok) throw new CmccError('network', `BoxJS HTTP ${res.status}`)
   const json = await res.json() as { val?: string }
@@ -402,9 +403,10 @@ export async function addTelecomAccount(tel: string, password: string, device: s
 // Loon 写入的键带字面量 #。BoxJS 的 /query/data 不解码 %23，
 // 用只读的 boxjs_get_data 把键放在 JSON 中，避免被 URL 当作片段。
 export async function readBroadnetLogin(host: string) {
+  const target = host.trim() || 'boxjs.com'
   let supported = false
   try {
-    const res = await fetch(`https://${host}/mcp`, {
+    const res = await fetch(`https://${target}/mcp`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({
@@ -427,7 +429,7 @@ export async function readBroadnetLogin(host: string) {
     if (e instanceof CmccError && e.kind !== 'no_cred') throw e
   }
   try {
-    return broadnetLogin(await readBoxJS(host, 'ComponentService'))
+    return broadnetLogin(await readBoxJS(target, 'ComponentService'))
   } catch (e) {
     if (e instanceof CmccError && e.kind === 'network') throw e
     throw new CmccError('no_cred', supported

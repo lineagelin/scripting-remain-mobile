@@ -44,7 +44,7 @@ import { unicomRaw } from './unicom'
 import { readBroadnetLogin, importBroadnet, importFromBoxJS, telecomRaw, removeAccount, clearCache, listAccounts, setAccountOrder, feeRaw, flowRaw, CmccError } from './api'
 import { Page, Card, Stage, Grid, Block, Panel, NavTile, Group, ActionRow, InfoRow, Chip, SmallButton } from './kit'
 import { DEFAULT_CRON, nextCron } from './cron'
-import { getData, setData, getLook, setLook, getDefaults, setDefault, getNames, setName, RECOMMENDED_BG, type Look, type Family, type DataPrefs } from './settings'
+import { getData, setData, boxjsHost, DEFAULT_HOST, getLook, setLook, getDefaults, setDefault, getNames, setName, RECOMMENDED_BG, type Look, type Family, type DataPrefs } from './settings'
 import { metersOf, amount, starText, Logo, CARRIER_NAME, pointsText, netText, errorText, hhmm, chunk, type Slot } from './ui'
 import { STYLES, MULTI, NEEDS_HIST, stylesFor, styleById, paramOf, renderStyle, type StyleDef } from './styles/index'
 import { loadSlots, sampleSlots, cachedSlots } from './slots'
@@ -117,7 +117,7 @@ function Home() {
   async function reload(force = false) {
     if (force) clearCache()
     // 没有账号时 (首次使用, 或脚本被重新导入后 Keychain 清空) 先试着从 BoxJS 取; Loon 没开就走正常的导入引导
-    if (!listAccounts().length) await importFromBoxJS(getData().host).catch(() => {})
+    if (!listAccounts().length) await importFromBoxJS(boxjsHost(getData().host)).catch(() => {})
     setSlots(listAccounts().length ? await loadSlots(styleById('W')!, []) : [])
     setTick(tick + 1)
     Widget.reloadAll()
@@ -486,7 +486,7 @@ const LOON_PLUGINS = {
 type PluginCarrier = keyof typeof LOON_PLUGINS
 
 export function AddAccountPage(props: Pick<Shared, 'reload'>) {
-  const host = getData().host
+  const host = boxjsHost(getData().host)
   const [note, setNote] = useState<{ carrier: PluginCarrier; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const locked = useRef(false)
@@ -714,8 +714,11 @@ function SettingRow(props: { icon: string; title: string; children: any }) {
 
 const EVERY_OTHER_DAY = '0 0 */2 * *'
 const REFRESH_PRESETS = [
-  [['1 小时', '0 * * * *'], ['2 小时', DEFAULT_CRON], ['4 小时', '0 */4 * * *'], ['6 小时', '0 */6 * * *']],
-  [['12 小时', '0 */12 * * *'], ['1 天', '0 0 * * *'], ['2 天', EVERY_OTHER_DAY]],
+  ['2小时', DEFAULT_CRON],
+  ['6小时', '0 */6 * * *'],
+  ['12小时', '0 */12 * * *'],
+  ['1天', '0 0 * * *'],
+  ['2天', EVERY_OTHER_DAY],
 ] as const
 
 function SettingsTab(props: { close: any }) {
@@ -754,32 +757,30 @@ function SettingsTab(props: { close: any }) {
   return (
     <List navigationTitle="设置" navigationBarTitleDisplayMode="large" toolbar={{ cancellationAction: props.close }}>
       <Section header={<Text>数据</Text>} footer={<Text>小组件刷新以系统调度为准。手动更新可在小组件页点击「立即刷新」，或点击组件右上角时间。</Text>}>
-        <Button buttonStyle="plain" action={editCron}>
-          <SettingRow icon="clock" title="刷新计划">
-            <Text foregroundStyle="systemBlue" lineLimit={1} minScaleFactor={0.75} monospacedDigit>{cron ?? prefs.refresh + ' 分钟'}</Text>
-          </SettingRow>
-        </Button>
-        <VStack spacing={7}>
-          {REFRESH_PRESETS.map(row => (
-            <HStack key={row[0][0]} spacing={7}>
-              {row.map(([label, expression]) => {
-                const active = cron === expression
-                return (
-                  <Button key={expression} buttonStyle="plain" frame={{ maxWidth: 'infinity' }}
-                    action={() => { if (!active) update({ refresh: expression }) }}>
-                    <Text font={13} fontWeight="medium" lineLimit={1} minScaleFactor={0.8}
-                      foregroundStyle={active ? 'white' : 'systemBlue'}
-                      frame={{ maxWidth: 'infinity', minHeight: 34 }} multilineTextAlignment="center"
-                      background={<Capsule fill={active ? 'systemBlue' : 'systemGroupedBackground'} />}>{label}</Text>
-                  </Button>
-                )
-              })}
-            </HStack>
-          ))}
+        <VStack alignment="leading" spacing={10}>
+          <Button buttonStyle="plain" action={editCron} frame={{ maxWidth: 'infinity' }}>
+            <SettingRow icon="clock" title="刷新计划">
+              <Text foregroundStyle="systemBlue" lineLimit={1} minScaleFactor={0.75} monospacedDigit>{cron ?? prefs.refresh + ' 分钟'}</Text>
+            </SettingRow>
+          </Button>
+          <HStack spacing={6}>
+            {REFRESH_PRESETS.map(([label, expression]) => {
+              const active = cron === expression
+              return (
+                <Button key={expression} buttonStyle="plain" frame={{ maxWidth: 'infinity' }}
+                  action={() => { if (!active) update({ refresh: expression }) }}>
+                  <Text font={13} fontWeight="medium" lineLimit={1} minScaleFactor={0.75}
+                    foregroundStyle={active ? 'white' : 'systemBlue'}
+                    frame={{ maxWidth: 'infinity', minHeight: 32 }} multilineTextAlignment="center"
+                    background={<Capsule fill={active ? 'systemBlue' : 'systemGroupedBackground'} />}>{label}</Text>
+                </Button>
+              )
+            })}
+          </HStack>
           {cron === EVERY_OTHER_DAY ? <Text font={12} foregroundStyle="secondaryLabel">每月从 1 日开始，逢单日零点刷新。</Text> : null}
         </VStack>
         <SettingRow icon="shippingbox" title="BoxJS 域名">
-          <TextField title="boxjs.com" value={prefs.host} onChanged={(v: string) => update({ host: v })} multilineTextAlignment="trailing" />
+          <TextField title={DEFAULT_HOST} prompt={DEFAULT_HOST} value={prefs.host} onChanged={(v: string) => update({ host: v })} multilineTextAlignment="trailing" />
         </SettingRow>
       </Section>
       <Section header={<Text>关于</Text>}>
