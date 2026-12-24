@@ -227,7 +227,7 @@ export function NavRow(props: Label & { value?: string; destination: any }) {
 /** 点一下执行 */
 export function ActionRow(props: Label & { value?: string; action: () => void; disabled?: boolean; destructive?: boolean }) {
   return (
-    <Button action={props.action} buttonStyle="plain" disabled={props.disabled}>
+    <Button action={props.action} buttonStyle="plain" disabled={props.disabled} frame={{ maxWidth: 'infinity' }}>
       <Line {...props}>
         {props.value ? <Text font={15} foregroundStyle="secondaryLabel" lineLimit={1}>{props.value}</Text> : null}
       </Line>

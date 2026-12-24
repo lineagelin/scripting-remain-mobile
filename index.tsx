@@ -43,7 +43,7 @@ import { readBroadnetLogin, importBroadnet, importFromBoxJS, diagnoseAccount, re
 import { Page, Card, Stage, Grid, Block, Panel, NavTile, Group, ActionRow, InfoRow, Chip, SmallButton } from './kit'
 import { DEFAULT_CRON, nextCron } from './cron'
 import { getData, setData, boxjsHost, DEFAULT_HOST, getLook, setLook, getDefaults, setDefault, getNames, setName, RECOMMENDED_BG, type Look, type Family, type DataPrefs } from './settings'
-import { metersOf, amount, starText, Logo, CARRIER_NAME, pointsText, netText, errorText, hhmm, chunk, type Slot } from './ui'
+import { metersOf, amount, starText, Logo, CARRIER_NAME, pointsText, netText, errorText, hhmm, chunk, type Slot, type Meter } from './ui'
 import { STYLES, MULTI, NEEDS_HIST, stylesFor, styleById, paramOf, renderStyle, type StyleDef } from './styles/index'
 import { loadSlots, sampleSlots, cachedSlots } from './slots'
 import { TelecomAuthPage } from './telecom_auth'
@@ -632,10 +632,25 @@ function AccountsTab(props: Shared & { close: any }) {
   )
 }
 
+function meterDisplay(m: Meter, percentMode: boolean): { text: string; toggleable: boolean } {
+  const used = m.used ?? (m.total !== undefined ? Math.max(0, m.total - m.remain) : undefined)
+  if (m.total !== undefined && m.total > 0 && used !== undefined) {
+    return {
+      toggleable: true,
+      text: percentMode
+        ? `${Math.round((used / m.total) * 100)}%`
+        : `${amount(m.key, used)} / ${amount(m.key, m.total)}`,
+    }
+  }
+  if (used !== undefined) return { toggleable: false, text: amount(m.key, used) }
+  return { toggleable: false, text: amount(m.key, m.remain) }
+}
+
 function AccountDetail(props: { slot: Slot; reload: (force?: boolean) => Promise<void> }) {
   const dismiss = Navigation.useDismiss()
   const { slot } = props
   const a = slot.account
+  const [percentMode, setPercentMode] = useState(false)
 
   async function rename() {
     const name = await Dialog.prompt({ title: '备注', message: '小组件和账号页显示这个名字; 留空恢复显示尾号', defaultValue: getNames()[slot.tel] ?? '', placeholder: '主号' })
@@ -651,7 +666,14 @@ function AccountDetail(props: { slot: Slot; reload: (force?: boolean) => Promise
         <Group title="套餐与账户" note={`更新于 ${hhmm(a.fetchedAt)}${a.stale ? ' · 网络失败, 显示的是缓存' : ''}; 本机已记录 ${slot.hist?.days ?? 0} 天历史`}>
           <InfoRow icon="yensign.circle" title={a.balance < 0 ? '已欠费' : '话费余额'} value={`¥${a.balance.toFixed(2)}`} color={a.balance < 10 ? 'systemRed' : undefined} />
           {a.monthFee !== undefined ? <InfoRow icon="creditcard" title="本月消费" value={`¥${a.monthFee.toFixed(2)}`} /> : null}
-          {metersOf(a).map(m => <InfoRow icon={m.key === 'voice' ? 'phone' : m.key === 'tgt' ? 'square.stack.3d.up' : 'antenna.radiowaves.left.and.right'} title={m.key === 'voice' ? '语音' : `${m.label}流量`} value={m.total === undefined ? `剩 ${amount(m.key, m.remain)}` : `剩 ${amount(m.key, m.remain)} / ${amount(m.key, m.total)}`} />)}
+          {metersOf(a).map(m => {
+            const icon = m.key === 'voice' ? 'phone' : m.key === 'tgt' ? 'square.stack.3d.up' : 'antenna.radiowaves.left.and.right'
+            const title = m.key === 'voice' ? '语音' : `${m.label}流量`
+            const item = meterDisplay(m, percentMode)
+            return item.toggleable
+              ? <ActionRow key={m.key} icon={icon} title={title} value={item.text} action={() => setPercentMode(v => !v)} />
+              : <InfoRow key={m.key} icon={icon} title={title} value={item.text} />
+          })}
           {a.monthGeneralUsedMB !== undefined && (a.general?.estimated || a.general?.usedMB === undefined || Math.abs(a.monthGeneralUsedMB - a.general.usedMB) > 1) ? <InfoRow icon="chart.bar" title="通用累计已用" value={amount('gen', a.monthGeneralUsedMB)} /> : null}
           {a.points !== undefined ? <InfoRow icon="star" title="积分" value={pointsText(a)} /> : null}
           {a.user?.starLevel ? <InfoRow icon="rosette" title="星级" value={`${starText(a)} · ${a.user.starScore ?? '-'}分`} /> : null}
