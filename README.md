@@ -29,7 +29,7 @@
 
 ## 安装
 
-将 remain-mobile 对应版本的 ZIP 导入 Scripting。知余使用独立的脚本名称，原组件的账号和历史不会自动迁移，请先保留旧版。
+在 Scripting 中通过 [GitHub 仓库](https://github.com/lineagelin/scripting-remain-mobile) 安装和更新知余。知余使用独立的脚本名称，原组件的账号和历史不会自动迁移，请先保留旧版。
 
 ## 🚀 使用步骤
 
