@@ -154,14 +154,26 @@ function buildAccount(tel: string, d: any, pkg: any): Account {
   const brand = planName.replace(/[（(].*$/, '').trim()
   const v = d?.voiceInfo?.voiceDataInfo
   const vUsed = num(v?.used), vRemain = num(v?.balance)
-  const vTotal = num(v?.total) || (vUsed ?? 0) + (vRemain ?? 0)
+  const vTotal = num(v?.total) ?? (vUsed !== undefined && vRemain !== undefined ? vUsed + vRemain : undefined)
+  const st = d?.storageInfo
+  const stRemainKB = num(st?.storageDataInfo?.balance)
+  const stUsedMB = parseSizeMB(st?.flowRegion?.subTitleHh)
+  const cloud = stRemainKB !== undefined ? {
+    remainMB: stRemainKB / 1024,
+    usedMB: stUsedMB,
+    totalMB: stUsedMB !== undefined ? stUsedMB + stRemainKB / 1024 : undefined,
+  } : undefined
+  const shareMatch = String(pkg?.mainProductOFFInfo?.shareTipDesc ?? '').match(/(\d+)\s*个号码共享/)
+  const shareCount = shareMatch ? Number(shareMatch[1]) : undefined
   return {
     balance: balance >= 0 && arrear > 0 ? balance - arrear : balance,
     planName: planName || undefined,
     monthFee: num(d?.balanceInfo?.phoneBillRegion?.subTitleHh),
     general: part(d?.flowInfo?.commonFlow),
     targeted: part(d?.flowInfo?.specialAmount),
-    voice: vTotal > 0 && vUsed !== undefined && vRemain !== undefined ? { total: vTotal, used: vUsed, remain: vRemain } : undefined,
+    voice: vRemain !== undefined ? { total: vTotal, used: vUsed, remain: vRemain } : undefined,
+    cloud,
+    shareCount,
     points: num(d?.integralInfo?.integral),
     user: brand ? { brand } : undefined,
     ledger: parseFees(d?.balanceInfo?.phoneBillBars),
@@ -169,6 +181,13 @@ function buildAccount(tel: string, d: any, pkg: any): Account {
     stale: false,
     fetchedAt: Date.now(),
   }
+}
+
+function parseSizeMB(v: unknown): number | undefined {
+  const m = String(v ?? '').trim().match(/^(\d+(?:\.\d+)?)\s*([KMGT])B?$/i)
+  if (!m) return undefined
+  const factors: Record<string, number> = { K: 1 / 1024, M: 1, G: 1024, T: 1024 ** 2 }
+  return Number(m[1]) * factors[m[2].toUpperCase()]
 }
 
 /** 本月费用明细; 没有扣费时间, 记成本月 1 号, 金额大的在前 */

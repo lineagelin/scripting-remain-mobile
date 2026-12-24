@@ -244,8 +244,18 @@ function buildAccount(tel: string, summary: any, detail: any, bal: any, pkg: any
   }
   const v = valid ? resource('voice') : undefined
   const vRemain = num(v?.remainResource), vUsed = num(v?.userResource)
+  const sm = valid ? resource('smslist') : undefined
+  const sRemain = num(sm?.remainResource) ?? num(detail?.canUseSmsAll)
+  const sUsed = num(sm?.userResource) ?? (sm ? 0 : undefined)
+  const disk = item('clouddisk')
+  const diskTotal = disk ? flowMB(disk.numberTotal, disk.unitTotal) : undefined
+  const diskUsed = disk ? flowMB(disk.number, disk.unit) : undefined
+  const cloud = diskTotal !== undefined && diskTotal > 0 && diskUsed !== undefined
+    ? { totalMB: diskTotal, usedMB: diskUsed, remainMB: Math.max(0, diskTotal - diskUsed) }
+    : undefined
 
   const member = String(mine?.data?.levelTitle ?? '') || undefined
+  const credit = num(info?.data?.exclusiveService?.creditvale)
   const code = cookie.match(/(?:^|;\s*)city=(\d{2,3})\|/)?.[1]?.padStart(3, '0')
   const channel = code && PROVINCE[code] ? `${PROVINCE[code]}联通` : undefined
   const open = String(info?.data?.numberInfo?.opendate ?? '').match(/(\d{4})年(\d{1,2})月(\d{1,2})日/)
@@ -260,8 +270,10 @@ function buildAccount(tel: string, summary: any, detail: any, bal: any, pkg: any
     monthGeneralUsedMB: monthUsed,
     targeted,
     voice: vRemain !== undefined && vUsed !== undefined ? { total: vRemain + vUsed, used: vUsed, remain: vRemain } : undefined,
+    sms: sRemain !== undefined ? { total: sUsed !== undefined ? sRemain + sUsed : undefined, used: sUsed, remain: sRemain } : undefined,
+    cloud,
     points: num(item('point')?.number),
-    user: name || member || channel || netYears !== undefined ? { brand: name || undefined, member, channel, netYears } : undefined,
+    user: name || member || channel || netYears !== undefined || credit !== undefined ? { brand: name || undefined, member, channel, netYears, credit } : undefined,
     ledger: parseFees(bal?.realTimeFeeSpecialFlagThree),
     phoneTail: tel.slice(-4),
     stale: false,
@@ -269,7 +281,7 @@ function buildAccount(tel: string, summary: any, detail: any, bal: any, pkg: any
   }
 }
 
-// 本月费用明细: 嵌套的 bill { integrateitem, realfee }; 没有扣费时间, 记成本月 1 号, 金额大的在前
+// 本月费用明细: 嵌套的 bill { integrateitem, realfee }, 只取叶子项避免父子重复
 function parseFees(tree: unknown): LedgerItem[] | undefined {
   const d = new Date()
   const time = new Date(d.getFullYear(), d.getMonth(), 1).getTime()
@@ -277,9 +289,9 @@ function parseFees(tree: unknown): LedgerItem[] | undefined {
   const walk = (x: any): void => {
     if (Array.isArray(x)) return x.forEach(walk)
     if (!x || typeof x !== 'object') return
+    if (Array.isArray(x.subItems) && x.subItems.length) return x.subItems.forEach(walk)
     const amount = num(x.bill?.realfee)
     if (x.bill?.integrateitem && amount) items.push({ name: String(x.bill.integrateitem), amount, time })
-    Object.values(x).forEach(walk)
   }
   walk(tree)
   return items.length ? items.sort((a, b) => b.amount - a.amount) : undefined

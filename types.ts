@@ -28,6 +28,8 @@ export type UserInfo = {
   netYears?: number
   /** 联通会员等级, 如 "铂金会员"; 联通没有星级 */
   member?: string
+  /** 信用额度, 元 */
+  credit?: number
 }
 
 export type LedgerItem = { name: string; amount: number; time: number }
@@ -47,6 +49,12 @@ export type Account = {
   targeted?: FlowPart
   /** 语音, 单位分钟; 套餐没有语音时为 undefined */
   voice?: { total?: number; used?: number; remain: number }
+  /** 短信, 单位条 */
+  sms?: { total?: number; used?: number; remain: number }
+  /** 云盘空间, 单位 MB */
+  cloud?: FlowPart
+  /** 共享套餐号码数 */
+  shareCount?: number
   points?: number
   user?: UserInfo
   /** 账本里的扣费记录, 新的在前; 如「本月实时话费」*/

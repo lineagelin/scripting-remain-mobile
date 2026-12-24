@@ -54,16 +54,24 @@ function numberOf(v: unknown) {
   return /^-?\d+(?:\.\d+)?$/.test(text) && Number.isFinite(Number(text)) ? Number(text) : undefined
 }
 
-function quota(left: unknown, sum: unknown, spent: unknown) {
+function quota(left: unknown, sum: unknown, spent: unknown, keepZero = false) {
   const value = (x: unknown) => {
     const n = numberOf(x)
     return n !== undefined && n >= 0 ? n : undefined
   }
   const total = value(sum), used = value(spent)
   const remain = value(left) ?? (total !== undefined && used !== undefined && total >= used ? total - used : undefined)
-  if (remain === undefined || (total === 0 && remain === 0)) return undefined
+  if (remain === undefined || (!keepZero && total === 0 && remain === 0)) return undefined
   if (total === undefined || total < remain) return { remain }
   return { remain, total, used: used ?? total - remain }
+}
+
+function parseNetYears(raw: unknown): number | undefined {
+  const m = String(raw ?? '').match(/(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/)
+  if (!m) return undefined
+  const t = new Date(+m[1], +m[2] - 1, +m[3]).getTime()
+  if (!Number.isFinite(t) || t > Date.now()) return undefined
+  return Math.floor((Date.now() - t) / 3.15576e9) / 10
 }
 
 function account(tel: string, u: any): Account {
@@ -71,6 +79,14 @@ function account(tel: string, u: any): Account {
   const balance = numberOf(u.finBalance) ?? (fen === undefined ? undefined : fen / 100)
   if (balance === undefined) throw new CmccError('schema', '广电未返回有效余额')
   const flow = quota(u.flow, u.flowAll, u.flowUserd ?? u.flowUsed)
+  const brand = u.packName ? String(u.packName).trim() || undefined : undefined
+  const level = numberOf(u.userLevel?.userLevel)
+  const starLevel = level !== undefined && level > 0 ? level : undefined
+  const netYears = parseNetYears(u.openDate)
+  const user = brand || starLevel !== undefined || netYears !== undefined
+    ? { brand, starLevel, netYears }
+    : undefined
+  const smsRemain = numberOf(u.sms)
   return {
     balance, phoneTail: tel.slice(-4), fetchedAt: Date.now(), stale: false,
     general: flow && {
@@ -78,9 +94,10 @@ function account(tel: string, u: any): Account {
       totalMB: flow.total === undefined ? undefined : flow.total / 1024,
       usedMB: flow.used === undefined ? undefined : flow.used / 1024,
     },
-    voice: quota(u.voice, u.voiceAll, u.voiceUsed),
-    planName: u.packName ? String(u.packName) : undefined,
-    user: u.packName ? { brand: String(u.packName) } : undefined,
+    voice: quota(u.voice, u.voiceAll, u.voiceUsed, true),
+    sms: smsRemain !== undefined && smsRemain >= 0 ? { remain: smsRemain } : undefined,
+    planName: brand,
+    user,
   }
 }
 
