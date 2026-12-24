@@ -39,9 +39,7 @@ import {
 } from 'scripting'
 import type { Color } from 'scripting'
 
-import { broadnetRaw } from './broadnet'
-import { unicomRaw } from './unicom'
-import { readBroadnetLogin, importBroadnet, importFromBoxJS, telecomRaw, removeAccount, clearCache, listAccounts, setAccountOrder, feeRaw, flowRaw, CmccError } from './api'
+import { readBroadnetLogin, importBroadnet, importFromBoxJS, diagnoseAccount, removeAccount, clearCache, listAccounts, setAccountOrder, CmccError } from './api'
 import { Page, Card, Stage, Grid, Block, Panel, NavTile, Group, ActionRow, InfoRow, Chip, SmallButton } from './kit'
 import { DEFAULT_CRON, nextCron } from './cron'
 import { getData, setData, boxjsHost, DEFAULT_HOST, getLook, setLook, getDefaults, setDefault, getNames, setName, RECOMMENDED_BG, type Look, type Family, type DataPrefs } from './settings'
@@ -136,7 +134,7 @@ function Home() {
         <NavigationStack><AccountsTab {...shared} close={close} /></NavigationStack>
       </Tab>
       <Tab title="设置" systemImage="gearshape.fill" value={2}>
-        <NavigationStack><SettingsTab close={close} /></NavigationStack>
+        <NavigationStack><SettingsTab slots={slots} close={close} /></NavigationStack>
       </Tab>
     </TabView>
   )
@@ -638,9 +636,6 @@ function AccountDetail(props: { slot: Slot; reload: (force?: boolean) => Promise
   const dismiss = Navigation.useDismiss()
   const { slot } = props
   const a = slot.account
-  const [raw, setRaw] = useState('')
-  const [rawReady, setRawReady] = useState(false)
-  const [copied, setCopied] = useState(false)
 
   async function rename() {
     const name = await Dialog.prompt({ title: '备注', message: '小组件和账号页显示这个名字; 留空恢复显示尾号', defaultValue: getNames()[slot.tel] ?? '', placeholder: '主号' })
@@ -648,24 +643,6 @@ function AccountDetail(props: { slot: Slot; reload: (force?: boolean) => Promise
     setName(slot.tel, name.trim())
     await props.reload()
     dismiss()
-  }
-
-  async function diag(flow = false) {
-    setRaw('查询中...')
-    setRawReady(false)
-    setCopied(false)
-    try {
-      const query = { broadnet: broadnetRaw, unicom: unicomRaw, telecom: telecomRaw, cmcc: flow ? flowRaw : feeRaw }[slot.carrier]
-      setRaw(await query(slot.tel))
-      setRawReady(true)
-    } catch (e) {
-      setRaw(errorWords(e))
-    }
-  }
-
-  async function copyRaw() {
-    await Pasteboard.setString(raw.split(slot.tel).join('[手机号]'))
-    setCopied(true)
   }
 
   return (
@@ -689,11 +666,6 @@ function AccountDetail(props: { slot: Slot; reload: (force?: boolean) => Promise
       )}
       <Group title="备注" note="小组件参数里写了备注时, 以参数为准。">
         <ActionRow icon="pencil" title="备注" value={getNames()[slot.tel] || '未设置'} action={rename} />
-      </Group>
-      <Group title="诊断" note={raw || (slot.carrier === 'broadnet' ? '查看号码识别状态、余量和接口字段名。' : slot.carrier === 'unicom' ? '查看流量来源、单位和余量字段。' : slot.carrier === 'telecom' ? '列出电信接口返回的全部字段, 用来找积分、网龄这类还没显示的数据; 复制时自动去掉本机号码, 发给别人前再删掉姓名等个人信息。' : '复制流量明细后，请先检查并移除个人信息再分享。')}>
-        <ActionRow icon="ladybug" title={slot.carrier === 'broadnet' ? '余量诊断' : slot.carrier === 'unicom' ? '流量诊断' : slot.carrier === 'telecom' ? '接口原始字段' : '话费原始数据'} action={() => diag()} />
-        {slot.carrier === 'cmcc' ? <ActionRow icon="antenna.radiowaves.left.and.right" title="流量原始数据" action={() => diag(true)} /> : null}
-        {rawReady ? <ActionRow icon="doc.on.doc" title="一键复制" value={copied ? '已复制' : undefined} action={copyRaw} /> : null}
       </Group>
     </Page>
   )
@@ -721,7 +693,121 @@ const REFRESH_PRESETS = [
   ['2天', EVERY_OTHER_DAY],
 ] as const
 
-function SettingsTab(props: { close: any }) {
+function cachedDiagnostic(slot: Slot): string {
+  const a = slot.account
+  if (!a) {
+    const msg = errorText(slot.error, slot.carrier)
+    return JSON.stringify({ 状态: '异常', 标题: msg.title, 提示: msg.hint }, null, 2)
+  }
+  const meters = metersOf(a)
+  const part = (key: 'gen' | 'tgt' | 'voice') => {
+    const m = meters.find(item => item.key === key)
+    if (!m) return undefined
+    return m.total === undefined
+      ? { 剩余: amount(key, m.remain) }
+      : { 剩余: amount(key, m.remain), 总量: amount(key, m.total) }
+  }
+  return JSON.stringify({
+    状态: a.stale ? '缓存降级' : '正常',
+    套餐: a.planName || a.user?.brand || undefined,
+    余额: Number(a.balance.toFixed(2)),
+    本月消费: a.monthFee !== undefined ? Number(a.monthFee.toFixed(2)) : undefined,
+    通用流量: part('gen'),
+    定向流量: part('tgt'),
+    语音: part('voice'),
+    历史天数: slot.hist?.days ?? 0,
+  }, null, 2)
+}
+
+function maskTels(text: string, tels: string[]): string {
+  let out = text
+  for (const tel of tels) if (tel) out = out.split(tel).join('[手机号]')
+  return out.replace(/(^|[^\d])(?:\+?86[\s-]?|0086[\s-]?)?1[3-9]\d[\s-]?\d{4}[\s-]?\d{4}(?=$|[^\d])/g, '$1[手机号]')
+}
+
+export function DiagnosticsPage(props: { slots: Slot[] }) {
+  const version = Script.metadata.version ?? '-'
+  const allTels = props.slots.map(s => s.tel)
+  const [items, setItems] = useState<Record<string, { loading: boolean; text?: string }>>({})
+  const [copied, setCopied] = useState('')
+
+  async function runOne(slot: Slot) {
+    setCopied('')
+    setItems(prev => ({ ...prev, [slot.tel]: { loading: true, text: prev[slot.tel]?.text } }))
+    let text: string
+    try {
+      text = typeof diagnoseAccount === 'function'
+        ? await diagnoseAccount(slot.tel, allTels)
+        : cachedDiagnostic(slot)
+    } catch (e) {
+      text = JSON.stringify({ 状态: '查询失败', 原因: maskTels(errorWords(e), allTels) }, null, 2)
+    }
+    setItems(prev => ({ ...prev, [slot.tel]: { loading: false, text } }))
+  }
+
+  const header = `知余 v${version} 诊断信息（已脱敏）`
+  const blockOf = (slot: Slot, index: number, text: string) =>
+    `=== 账号 ${index + 1} · ${CARRIER_NAME[slot.carrier]} ===\n${text}`
+
+  async function copy(key: string, text: string) {
+    await Pasteboard.setString(text)
+    setCopied(key)
+  }
+
+  const ready = props.slots
+    .map((slot, index) => ({ slot, index, text: items[slot.tel]?.text }))
+    .filter((x): x is { slot: Slot; index: number; text: string } => Boolean(x.text))
+
+  return (
+    <List navigationTitle="诊断信息" navigationBarTitleDisplayMode="inline">
+      {!props.slots.length ? (
+        <Section>
+          <Text foregroundStyle="secondaryLabel">暂无账号</Text>
+        </Section>
+      ) : null}
+      {ready.length >= 2 ? (
+        <Section>
+          <Button
+            title={copied === 'all' ? '已复制全部' : '复制全部已诊断'}
+            systemImage="doc.on.doc"
+            action={() => copy('all', [header, ...ready.map(x => blockOf(x.slot, x.index, x.text))].join('\n\n'))}
+          />
+        </Section>
+      ) : null}
+      {props.slots.map((slot, index) => {
+        const entry = items[slot.tel]
+        const tail = slot.tel.slice(-4)
+        return (
+          <Section key={slot.tel}>
+            <HStack spacing={8}>
+              <Logo carrier={slot.carrier} size={18} />
+              <Text font={16} fontWeight="semibold" foregroundStyle="label" lineLimit={1}>{slot.name}</Text>
+              {tail && !slot.name.includes(tail) ? <Text font={13} foregroundStyle="secondaryLabel" monospacedDigit>{tail}</Text> : null}
+              <Spacer minLength={8} />
+              <Button buttonStyle="plain" disabled={entry?.loading} action={() => runOne(slot)}>
+                <Text font={15} foregroundStyle={entry?.loading ? 'secondaryLabel' : 'systemBlue'}>
+                  {entry?.loading ? '诊断中…' : entry?.text ? '重新诊断' : '诊断'}
+                </Text>
+              </Button>
+            </HStack>
+            {entry?.text ? (
+              <Text font={12} fontDesign="monospaced" foregroundStyle="secondaryLabel">{entry.text}</Text>
+            ) : null}
+            {entry?.text ? (
+              <Button
+                title={copied === slot.tel ? '已复制' : '复制'}
+                systemImage="doc.on.doc"
+                action={() => copy(slot.tel, `${header}\n\n${blockOf(slot, index, entry.text!)}`)}
+              />
+            ) : null}
+          </Section>
+        )
+      })}
+    </List>
+  )
+}
+
+function SettingsTab(props: { slots: Slot[]; close: any }) {
   const [prefs, setPrefsState] = useState<DataPrefs>(getData())
   const version = Script.metadata.version ?? '-'
 
@@ -787,6 +873,11 @@ function SettingsTab(props: { close: any }) {
         <SettingRow icon="info.circle" title="版本">
           <Text foregroundStyle="secondaryLabel">{version}</Text>
         </SettingRow>
+        <NavigationLink destination={<DiagnosticsPage slots={props.slots} />}>
+          <SettingRow icon="ladybug" title="诊断信息">
+            {null}
+          </SettingRow>
+        </NavigationLink>
       </Section>
     </List>
   )
