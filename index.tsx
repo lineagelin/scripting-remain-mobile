@@ -1,9 +1,14 @@
 // remain-mobile / index.tsx
 // App 页面 — 在 Scripting 里运行, 不是 widget. 写法同 loon-panel
 //
-// 底栏三页: 小组件 (预览、样式库、外观) / 账号 (导入、每个号的数据) / 设置 (刷新间隔、BoxJS)
+// 底栏三页: 小组件 (预览、样式库、外观) / 账号 (导入、每个号的数据) / 设置 (刷新计划、BoxJS)
 
+import * as Scripting from 'scripting'
 import {
+  Image,
+  Label,
+  Capsule,
+  useRef,
   Button,
   ForEach,
   List,
@@ -36,10 +41,11 @@ import type { Color } from 'scripting'
 
 import { broadnetRaw } from './broadnet'
 import { unicomRaw } from './unicom'
-import { importBroadnet, importFromBoxJS, telecomRaw, removeAccount, clearCache, listAccounts, setAccountOrder, feeRaw, flowRaw, CmccError } from './api'
-import { Page, Card, Stage, Grid, Block, Panel, NavTile, Group, ActionRow, InfoRow, PickerRow, Chip, SmallButton } from './kit'
+import { readBroadnetLogin, importBroadnet, importFromBoxJS, telecomRaw, removeAccount, clearCache, listAccounts, setAccountOrder, feeRaw, flowRaw, CmccError } from './api'
+import { Page, Card, Stage, Grid, Block, Panel, NavTile, Group, ActionRow, InfoRow, Chip, SmallButton } from './kit'
+import { DEFAULT_CRON, nextCron } from './cron'
 import { getData, setData, getLook, setLook, getDefaults, setDefault, getNames, setName, RECOMMENDED_BG, type Look, type Family, type DataPrefs } from './settings'
-import { metersOf, amount, starText, levelTag, pointsText, netText, errorText, hhmm, chunk, CARRIER_NAME, type Slot } from './ui'
+import { metersOf, amount, starText, Logo, CARRIER_NAME, pointsText, netText, errorText, hhmm, chunk, type Slot } from './ui'
 import { STYLES, MULTI, NEEDS_HIST, stylesFor, styleById, paramOf, renderStyle, type StyleDef } from './styles/index'
 import { loadSlots, sampleSlots, cachedSlots } from './slots'
 import { TelecomAuthPage } from './telecom_auth'
@@ -130,7 +136,7 @@ function Home() {
         <NavigationStack><AccountsTab {...shared} close={close} /></NavigationStack>
       </Tab>
       <Tab title="设置" systemImage="gearshape.fill" value={2}>
-        <NavigationStack><SettingsTab {...shared} close={close} /></NavigationStack>
+        <NavigationStack><SettingsTab close={close} /></NavigationStack>
       </Tab>
     </TabView>
   )
@@ -165,7 +171,7 @@ function WidgetTab(props: { shared: Shared; close: any; onChanged: () => void; t
             <Chip icon="person.crop.circle.badge.plus" />
             <VStack alignment="leading" spacing={2}>
               <Text font={15} foregroundStyle="label">还没有导入账号</Text>
-              <Text font={12} foregroundStyle="secondaryLabel">下面是示例数据; 到「账号」从 BoxJS 导入</Text>
+              <Text font={12} foregroundStyle="secondaryLabel">下面是示例数据; 到「账号」点右上角的「＋」添加号码</Text>
             </VStack>
             <Spacer />
             <SmallButton title="去导入" action={props.toAccounts} />
@@ -425,79 +431,163 @@ function errorWords(e: unknown): string {
 function AccountCard(props: { slot: Slot }) {
   const { slot } = props
   const a = slot.account
+  const title = (
+    <HStack spacing={7} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
+      <Logo carrier={slot.carrier} size={18} />
+      <Text font={16} fontWeight="semibold" foregroundStyle="label" lineLimit={1}>{slot.name}</Text>
+    </HStack>
+  )
   if (!a) {
     const msg = errorText(slot.error, slot.carrier)
     return (
-        <VStack alignment="leading" spacing={4} padding={{ vertical: 4 }}>
-          <Text font={16} fontWeight="semibold" foregroundStyle="label">{slot.name}</Text>
-          <Text font={13} foregroundStyle="systemOrange">{msg.title}</Text>
-          <Text font={12} foregroundStyle="secondaryLabel">{msg.hint}</Text>
-        </VStack>
+      <VStack alignment="leading" spacing={4} padding={{ vertical: 4 }}>
+        {title}
+        <Text font={13} foregroundStyle="systemOrange">{msg.title}</Text>
+        <Text font={12} foregroundStyle="secondaryLabel">{msg.hint}</Text>
+      </VStack>
     )
   }
+  const plan = a.planName || (slot.carrier === 'cmcc' ? undefined : a.user?.brand)
+  const meters = metersOf(a)
+  const fields = [
+    { label: '余额', value: a.balance.toFixed(2), low: a.balance < 10 },
+    ...(['gen', 'voice'] as const).map(key => {
+      const m = meters.find(item => item.key === key)
+      return {
+        label: key === 'gen' ? '流量' : '语音',
+        value: m ? amount(key, m.remain) : '—',
+        low: m?.percent !== undefined && m.percent < 20,
+      }
+    }),
+  ]
   return (
-      <VStack alignment="leading" spacing={10} padding={{ vertical: 4 }}>
-        <HStack spacing={12}>
-          <VStack alignment="leading" spacing={2}>
-            <Text font={16} fontWeight="semibold" foregroundStyle="label">{slot.name}</Text>
-            <Text font={12} foregroundStyle="secondaryLabel">{[CARRIER_NAME[slot.carrier], slot.name.endsWith(a.phoneTail) ? '' : `尾号 ${a.phoneTail}`, a.user?.brand, levelTag(a), a.user?.netYears !== undefined ? `网龄 ${netText(a)}` : ''].filter(Boolean).join(' · ')}</Text>
-          </VStack>
-          <Spacer />
-          <VStack alignment="trailing" spacing={1}>
-            <Text font={22} fontWeight="semibold" fontDesign="rounded" monospacedDigit foregroundStyle={a.balance < 10 ? 'systemRed' : 'label'}>{a.balance.toFixed(2)}</Text>
-            <Text font={11} foregroundStyle="secondaryLabel">{a.balance < 0 ? '已欠费' : '余额'}</Text>
-          </VStack>
-        </HStack>
-        <HStack spacing={8}>
-          {metersOf(a).map(m => (
-            <VStack alignment="leading" spacing={2} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
-              <Text font={11} foregroundStyle="secondaryLabel">{m.label}</Text>
-              <Text font={14} fontWeight="semibold" fontDesign="rounded" monospacedDigit lineLimit={1} minScaleFactor={0.7} foregroundStyle={m.percent !== undefined && m.percent < 20 ? 'systemRed' : 'label'}>{amount(m.key, m.remain)}</Text>
-            </VStack>
-          ))}
-        </HStack>
+    <VStack alignment="leading" spacing={10} padding={{ vertical: 4 }}>
+      <VStack alignment="leading" spacing={3}>
+        {title}
+        {plan ? <Text font={12} foregroundStyle="secondaryLabel" lineLimit={2}>{plan}</Text> : null}
       </VStack>
+      <HStack spacing={8}>
+        {fields.map(field => (
+          <VStack key={field.label} alignment="leading" spacing={2} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
+            <Text font={11} foregroundStyle="secondaryLabel">{field.label}</Text>
+            <Text font={14} fontWeight="semibold" fontDesign="rounded" monospacedDigit lineLimit={1} minScaleFactor={0.7} foregroundStyle={field.low ? 'systemRed' : 'label'}>{field.value}</Text>
+          </VStack>
+        ))}
+      </HStack>
+    </VStack>
   )
 }
 
-function AccountsTab(props: Shared & { close: any }) {
-  const [note, setNote] = useState('')
-  const [busy, setBusy] = useState(false)
+const LOON_PLUGINS = {
+  cmcc: 'https://raw.githubusercontent.com/MaYIHEI/paperclip/refs/heads/main/loon/cmcc/cmcc.lpx',
+  unicom: 'https://raw.githubusercontent.com/MaYIHEI/paperclip/refs/heads/main/loon/unicom/unicom.lpx',
+  broadnet: 'https://raw.githubusercontent.com/ByteValley/NetTool/main/Loon/Plugin/Component/ChinaBroadnet.lpx',
+}
+type PluginCarrier = keyof typeof LOON_PLUGINS
+
+export function AddAccountPage(props: Pick<Shared, 'reload'>) {
   const host = getData().host
+  const [note, setNote] = useState<{ carrier: PluginCarrier; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const locked = useRef(false)
+  const visible = useRef(false)
+  const report = (carrier: PluginCarrier, text: string) => setNote({ carrier, text })
 
-  const [broadnetNote, setBroadnetNote] = useState('')
-
-  async function doBroadnet() {
+  async function runImport(carrier: PluginCarrier, login?: Awaited<ReturnType<typeof readBroadnetLogin>>) {
+    if (locked.current) return
+    locked.current = true
     setBusy(true)
-    setBroadnetNote('正在验证广电账号…')
+    report(carrier, '正在导入…')
     try {
-      const tel = await importBroadnet(host, tail => Dialog.prompt({
-        title: '确认广电号码', keyboardType: 'numberPad', placeholder: '11 位手机号',
-        message: tail ? '请补全尾号 ' + tail + ' 的手机号。' : '未识别到唯一的完整号码，请输入刚查询的广电手机号。',
-      }))
-      if (!tel) return setBroadnetNote('已取消导入')
-      setBroadnetNote('已导入广电号码 ' + tel.slice(-4))
+      if (carrier === 'broadnet') {
+        const tel = await importBroadnet(login ?? await readBroadnetLogin(host), tail => Dialog.prompt({
+          title: '确认广电号码', keyboardType: 'numberPad', placeholder: '11 位手机号',
+          message: tail ? '请补全尾号 ' + tail + ' 的手机号。' : '未识别到唯一的完整号码，请输入刚查询的广电手机号。',
+        }))
+        if (!tel) return report(carrier, '已取消导入')
+        report(carrier, '已导入广电号码 ' + tel.slice(-4))
+      } else {
+        const tels = await importFromBoxJS(host, carrier)
+        report(carrier, '已导入 ' + tels.length + ' 个号码')
+      }
       await props.reload()
     } catch (e) {
-      setBroadnetNote(errorWords(e))
+      report(carrier, errorWords(e))
     } finally {
+      locked.current = false
       setBusy(false)
     }
   }
 
-  async function doImport() {
-    setBusy(true)
-    setNote('从 BoxJS 导入...')
-    try {
-      const tels = await importFromBoxJS(host)
-      setNote(`已导入 ${tels.length} 个号`)
-      await props.reload()
-    } catch (e) {
-      setNote(errorWords(e))
+  // 只处理从后台返回本页时新写入的凭证，避免切换 App 时导入旧账号。
+  useEffect(() => {
+    const phases = ((globalThis as any).AppEvents ?? (Scripting as any).AppEvents)?.scenePhase
+    if (!phases) return
+    let stopped = false, left = false
+    // 区分凭证为空和读取失败，避免网络恢复后误把已有凭证当作新增。
+    const snapshot = () => readBroadnetLogin(host).catch(e =>
+      e instanceof CmccError && e.kind === 'no_cred' ? null : undefined)
+    let previous = snapshot()
+    const changed = async (phase: string) => {
+      if (phase === 'background') left = visible.current
+      if (phase !== 'active' || !left) return
+      left = false
+      if (!visible.current || locked.current) return
+      const before = previous
+      const current = snapshot()
+      previous = current
+      const [old, next] = await Promise.all([before, current])
+      if (stopped || !visible.current || current !== previous || old === undefined || !next) return
+      if (old?.access === next.access && old?.data === next.data) return
+      await runImport('broadnet', next)
     }
-    setBusy(false)
+    phases.addListener(changed)
+    return () => { stopped = true; phases.removeListener(changed) }
+  }, [host])
+
+  function pluginSection(carrier: PluginCarrier) {
+    const name = CARRIER_NAME[carrier]
+    const instructions = [
+      '1. 安装 Loon 插件，保持 Loon 开启；',
+      ...(carrier === 'broadnet' ? [
+        '2. 打开 10099 微信小程序登录并查询余量，会自动导入；',
+      ] : [
+        '2. 关闭' + name + ' App 后重新启动，此时应弹出获取成功的通知，然后再点击「从 BoxJS 导入」；',
+        '3. 若需要添加多个手机号，使用 App 内的「切换账号」重登即可；',
+      ]),
+    ]
+    if (note?.carrier === carrier) instructions.push(note.text)
+    return (
+      <Section header={<Text>{name}</Text>} footer={<Text>{instructions.join('\n')}</Text>}>
+        <Button title="从 BoxJS 导入" systemImage="square.and.arrow.down" disabled={busy} action={() => runImport(carrier)} />
+        <Button title="复制 Loon 插件地址" systemImage="doc.on.doc" disabled={busy} action={async () => {
+          try {
+            await Pasteboard.setString(LOON_PLUGINS[carrier])
+            report(carrier, '已复制 Loon 插件地址')
+          } catch {
+            report(carrier, '复制失败，请重试')
+          }
+        }} />
+      </Section>
+    )
   }
 
+  return (
+    <List navigationTitle="新增账号" navigationBarTitleDisplayMode="inline"
+      onAppear={() => { visible.current = true }} onDisappear={() => { visible.current = false }}>
+      {pluginSection('cmcc')}
+      {pluginSection('unicom')}
+      <Section header={<Text>中国电信</Text>}>
+        <NavigationLink destination={<TelecomAuthPage onAdded={props.reload} />}>
+          <Label title="验证登录" systemImage="checkmark.shield" foregroundStyle="systemBlue" />
+        </NavigationLink>
+      </Section>
+      {pluginSection('broadnet')}
+    </List>
+  )
+}
+
+function AccountsTab(props: Shared & { close: any }) {
   function onMove(indices: number[], newOffset: number) {
     const moving = indices.map(i => props.slots[i])
     const next = props.slots.filter((_, i) => !indices.includes(i))
@@ -517,11 +607,18 @@ function AccountsTab(props: Shared & { close: any }) {
   return (
     <List
       navigationTitle="账号"
-      navigationBarTitleDisplayMode="large"
-      toolbar={{ cancellationAction: props.close }}
+      navigationBarTitleDisplayMode="inline"
+      toolbar={{
+        cancellationAction: props.close,
+        topBarTrailing: (
+          <NavigationLink destination={<AddAccountPage reload={props.reload} />}>
+            <Image systemName="plus" accessibilityLabel="新增账号" />
+          </NavigationLink>
+        ),
+      }}
     >
       {props.slots.length ? (
-        <Section footer={<Text>长按拖动调整顺序, 左滑删除。全景和多号翻页按这个顺序切换; 小组件参数里写了尾号的, 以参数为准。</Text>}>
+        <Section>
           <ForEach
             count={props.slots.length}
             itemBuilder={(i: number) => {
@@ -533,28 +630,6 @@ function AccountsTab(props: Shared & { close: any }) {
           />
         </Section>
       ) : null}
-      <Section
-        header={<Text>中国移动 / 中国联通</Text>}
-        footer={<Text>{note || '1) Loon 装好 paperclip 中国移动 / 中国联通插件和 BoxJS\n2) 划掉中国移动或中国联通 App 再重开, 收到「获取成功」通知; 多个号用 App 的「切换账号」各抓一次\n3) 保持 Loon 开启, 点「从 BoxJS 导入」, 插件里存的号一次全部导入, 自动认出是移动还是联通'}</Text>}
-      >
-        <Button title="从 BoxJS 导入" systemImage="square.and.arrow.down" disabled={busy} action={doImport} />
-      </Section>
-      <Section
-        header={<Text>中国广电</Text>}
-        footer={<Text>{broadnetNote || '在 Loon 添加插件后，打开 10099 微信小程序查询余量。每次导入最近查询的一个号码。'}</Text>}
-      >
-        <Button title="从 BoxJS 导入广电号" systemImage="square.and.arrow.down" disabled={busy} action={doBroadnet} />
-        <Button title="复制 Loon 插件地址" systemImage="doc.on.doc" action={async () => {
-          await Pasteboard.setString('https://raw.githubusercontent.com/ByteValley/NetTool/main/Loon/Plugin/Component/ChinaBroadnet.lpx')
-          setBroadnetNote('已复制。添加插件后，打开 10099 微信小程序查询余量，再回来导入。')
-        }} />
-      </Section>
-      <Section
-        header={<Text>中国电信</Text>}
-        footer={<Text>不需要 Loon。第一次要拖滑块、收短信授权这台设备, 再输入服务密码; 登录失效时组件自动用密码重新登录。</Text>}
-      >
-        <NavigationLink destination={<TelecomAuthPage onAdded={props.reload} />}><Text foregroundStyle="systemBlue">添加电信号</Text></NavigationLink>
-      </Section>
     </List>
   )
 }
@@ -625,9 +700,25 @@ function AccountDetail(props: { slot: Slot; reload: (force?: boolean) => Promise
 }
 
 // ─────────────────────────────────────────────────────────────
-// 设置: 刷新间隔、BoxJS
+// 设置: 刷新计划、BoxJS
 // ─────────────────────────────────────────────────────────────
-function SettingsTab(props: Shared & { close: any }) {
+function SettingRow(props: { icon: string; title: string; children: any }) {
+  return (
+    <HStack>
+      <Label title={props.title} systemImage={props.icon} lineLimit={1} layoutPriority={1} />
+      <Spacer minLength={8} />
+      {props.children}
+    </HStack>
+  )
+}
+
+const EVERY_OTHER_DAY = '0 0 */2 * *'
+const REFRESH_PRESETS = [
+  [['1 小时', '0 * * * *'], ['2 小时', DEFAULT_CRON], ['4 小时', '0 */4 * * *'], ['6 小时', '0 */6 * * *']],
+  [['12 小时', '0 */12 * * *'], ['1 天', '0 0 * * *'], ['2 天', EVERY_OTHER_DAY]],
+] as const
+
+function SettingsTab(props: { close: any }) {
   const [prefs, setPrefsState] = useState<DataPrefs>(getData())
   const version = Script.metadata.version ?? '-'
 
@@ -638,48 +729,65 @@ function SettingsTab(props: Shared & { close: any }) {
     Widget.reloadAll()
   }
 
-  async function clearAll() {
-    const ok = await Dialog.confirm({ title: '清除全部账号?', message: '会删除 Keychain 里所有号的登录凭证和本机历史', cancelLabel: '取消', confirmLabel: '清除' })
-    if (!ok) return
-    for (const t of listAccounts()) await removeAccount(t)
-    await props.reload()
-  }
-
-  // 0 = 自定义; 当前值不在预设里时也列出来
-  const presets = [60, 120, 240]
-  const refreshOptions: [number, string][] = [
-    ...[...new Set([...presets, prefs.refresh])].sort((a, b) => a - b).map((m): [number, string] => [m, m % 60 ? `${m} 分钟` : `${m / 60} 小时`]),
-    [0, '自定义...'],
-  ]
-
-  async function customRefresh() {
-    const text = await Dialog.prompt({ title: '刷新间隔 (分钟)', message: '15 到 1440 的整数。间隔太短系统也不会照做, 查得太勤还可能触发运营商的安全验证', defaultValue: String(prefs.refresh), keyboardType: 'numberPad' })
-    const m = Number(text)
-    if (text && Number.isInteger(m) && m >= 15 && m <= 1440) return update({ refresh: m })
-    setPrefsState({ ...prefs })   // 取消或填错: 选择器回到原来的值
-    if (text) await Dialog.alert({ title: '没有修改', message: '请填 15 到 1440 的整数' })
+  const cron = typeof prefs.refresh === 'string' ? prefs.refresh : undefined
+  async function editCron() {
+    let draft = cron ?? DEFAULT_CRON
+    while (true) {
+      const input = await Dialog.prompt({
+        title: '刷新计划（Cron）',
+        message: '分 时 日 月 星期（0 或 7 为周日）\n0 */2 * * *  每两小时整点\n0 8,18 * * 1-5  工作日 8 点和 18 点',
+        defaultValue: draft,
+      })
+      if (input == null) return
+      draft = input.trim().replace(/\s+/g, ' ')
+      try {
+        nextCron(draft)
+      } catch (e) {
+        await Dialog.alert({ title: 'Cron 表达式无效', message: (e as Error).message })
+        continue
+      }
+      if (draft !== cron) update({ refresh: draft })
+      return
+    }
   }
 
   return (
-    <Page title="设置" large bar={{ cancellationAction: props.close }}>
-      <Group title="数据" note="小组件按这个间隔请系统刷新, 实际由系统决定; 想马上看, 到小组件页点「立即刷新」, 或点小组件右上角的时间。">
-        <PickerRow icon="clock" title="刷新间隔" value={prefs.refresh} options={refreshOptions} onChanged={v => (v ? update({ refresh: v }) : customRefresh())} />
-        <HStack spacing={14} padding={{ horizontal: 14, vertical: 11 }} frame={{ maxWidth: 'infinity', minHeight: 48 }}>
-          <Chip icon="shippingbox" />
-          <Text font={16} foregroundStyle="label">BoxJS 域名</Text>
-          <Spacer minLength={8} />
+    <List navigationTitle="设置" navigationBarTitleDisplayMode="large" toolbar={{ cancellationAction: props.close }}>
+      <Section header={<Text>数据</Text>} footer={<Text>小组件刷新以系统调度为准。手动更新可在小组件页点击「立即刷新」，或点击组件右上角时间。</Text>}>
+        <Button buttonStyle="plain" action={editCron}>
+          <SettingRow icon="clock" title="刷新计划">
+            <Text foregroundStyle="systemBlue" lineLimit={1} minScaleFactor={0.75} monospacedDigit>{cron ?? prefs.refresh + ' 分钟'}</Text>
+          </SettingRow>
+        </Button>
+        <VStack spacing={7}>
+          {REFRESH_PRESETS.map(row => (
+            <HStack key={row[0][0]} spacing={7}>
+              {row.map(([label, expression]) => {
+                const active = cron === expression
+                return (
+                  <Button key={expression} buttonStyle="plain" frame={{ maxWidth: 'infinity' }}
+                    action={() => { if (!active) update({ refresh: expression }) }}>
+                    <Text font={13} fontWeight="medium" lineLimit={1} minScaleFactor={0.8}
+                      foregroundStyle={active ? 'white' : 'systemBlue'}
+                      frame={{ maxWidth: 'infinity', minHeight: 34 }} multilineTextAlignment="center"
+                      background={<Capsule fill={active ? 'systemBlue' : 'systemGroupedBackground'} />}>{label}</Text>
+                  </Button>
+                )
+              })}
+            </HStack>
+          ))}
+          {cron === EVERY_OTHER_DAY ? <Text font={12} foregroundStyle="secondaryLabel">每月从 1 日开始，逢单日零点刷新。</Text> : null}
+        </VStack>
+        <SettingRow icon="shippingbox" title="BoxJS 域名">
           <TextField title="boxjs.com" value={prefs.host} onChanged={(v: string) => update({ host: v })} multilineTextAlignment="trailing" />
-        </HStack>
-      </Group>
-      <Group title="关于">
-        <InfoRow icon="info.circle" title="版本" value={version} />
-      </Group>
-      {props.slots.length ? (
-        <Group note="凭证保存在本机 Keychain。广电凭证失效时请重新查询并导入。">
-          <ActionRow icon="trash" color="systemRed" title="清除全部账号" destructive action={clearAll} />
-        </Group>
-      ) : null}
-    </Page>
+        </SettingRow>
+      </Section>
+      <Section header={<Text>关于</Text>}>
+        <SettingRow icon="info.circle" title="版本">
+          <Text foregroundStyle="secondaryLabel">{version}</Text>
+        </SettingRow>
+      </Section>
+    </List>
   )
 }
 

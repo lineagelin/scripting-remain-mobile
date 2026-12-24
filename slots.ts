@@ -49,7 +49,7 @@ export function sampleSlots(): Slot[] {
     {
       name: '主号', tel: '13800000001', carrier: 'cmcc', hist,
       account: {
-        balance: 128.5, monthFee: 46, phoneTail: '0001', stale: false, fetchedAt: now, points: 2680,
+        planName: '全球通畅享套餐', balance: 128.5, monthFee: 46, phoneTail: '0001', stale: false, fetchedAt: now, points: 2680,
         general: { totalMB: 102400, usedMB: 36000, remainMB: 66400 },
         targeted: { totalMB: 20480, usedMB: 16000, remainMB: 4480 },
         voice: { total: 300, used: 120, remain: 180 },
@@ -63,7 +63,7 @@ export function sampleSlots(): Slot[] {
     {
       name: '流量卡', tel: '13000000003', carrier: 'unicom', hist,
       account: {
-        balance: 52.3, monthFee: 29, phoneTail: '0003', stale: false, fetchedAt: now, points: 830,
+        planName: '畅越全国冰激凌套餐-48元档', balance: 52.3, monthFee: 29, phoneTail: '0003', stale: false, fetchedAt: now, points: 830,
         general: { totalMB: 133120, usedMB: 46080, remainMB: 87040 },
         voice: { total: 200, used: 112, remain: 88 },
         user: { brand: '冰激凌', member: '铂金会员', channel: '上海联通', netYears: 5.6 },
@@ -72,7 +72,7 @@ export function sampleSlots(): Slot[] {
     {
       name: '电信号', tel: '13300000004', carrier: 'telecom', hist,
       account: {
-        balance: 86, monthFee: 39.1, phoneTail: '0004', stale: false, fetchedAt: now, points: 2958,
+        planName: '星卡（39元日租版）', balance: 86, monthFee: 39.1, phoneTail: '0004', stale: false, fetchedAt: now, points: 2958,
         general: { totalMB: 81920, usedMB: 6144, remainMB: 75776 },
         voice: { total: 300, used: 20, remain: 280 },
         user: { brand: '星卡' },

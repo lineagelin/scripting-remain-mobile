@@ -33,6 +33,8 @@ export type UserInfo = {
 export type LedgerItem = { name: string; amount: number; time: number }
 
 export type Account = {
+  /** 账号列表使用的套餐全名 */
+  planName?: string
   /** 话费余额, 元 */
   balance: number
   /** 本月消费, 元 */

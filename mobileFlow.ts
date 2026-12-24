@@ -40,6 +40,7 @@ function merge(parts: FlowPart[]): FlowPart | undefined {
 
 // 分组内明细和汇总二选一，避免重复计算。N 不当成 0，也不影响其他有限额度包。
 export function mobileFlows(groups: unknown, now = Date.now()) {
+  const plansForTitle = new Set<string>()
   const general: FlowPart[] = [], targeted: FlowPart[] = []
   for (const g of rows(groups)) {
     if (g?.flowtype == null) continue
@@ -51,6 +52,11 @@ export function mobileFlows(groups: unknown, now = Date.now()) {
       if (String(plan?.expireFlag) === '1' || expired(plan?.expireDate ?? plan?.endDate, now)) {
         skipped = true
         continue
+      }
+      // 通用组也可能包含多个加购包，仅使用唯一符合主套餐特征的名称。
+      const name = String(plan?.planName ?? '').trim()
+      if (String(g.flowtype) === '0' && /卡|套餐/.test(name) && !/加油|叠加|流量包|日包|月包|直充|赠送|权益包/.test(name)) {
+        plansForTitle.add(name)
       }
       for (const f of rows(plan?.flowInfoRes)) {
         if (expired(f?.flowExpireDate, now)) { skipped = true; continue }
@@ -64,5 +70,6 @@ export function mobileFlows(groups: unknown, now = Date.now()) {
       if (p) bucket.push(p)
     }
   }
-  return { general: merge(general), targeted: merge(targeted) }
+  const planName = plansForTitle.size === 1 ? [...plansForTitle][0] : undefined
+  return { planName, general: merge(general), targeted: merge(targeted) }
 }

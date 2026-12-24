@@ -1,6 +1,6 @@
 {
   "name": "知余",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "查看中国移动、联通、电信和广电的话费、流量和语音余量。",
   "entry": "index.tsx",
   "icon": "antenna.radiowaves.left.and.right",

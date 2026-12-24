@@ -5,6 +5,7 @@
 
 import { Widget } from 'scripting'
 
+import { nextRefresh } from './cron'
 import { getData, getLook, type Family } from './settings'
 import { parseParam, resolveStyle, renderStyle } from './styles/index'
 import { loadSlots } from './slots'
@@ -17,7 +18,7 @@ async function main() {
   const slots = await loadSlots(style, accounts, 10_000)
   Widget.present(
     renderStyle(style, family, { inApp: false, slots, look: getLook(), page: readPage() }),
-    { policy: 'after', date: new Date(Date.now() + getData().refresh * 60_000) },
+    { policy: 'after', date: nextRefresh(getData().refresh) },
   )
 }
 

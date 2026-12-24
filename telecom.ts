@@ -158,12 +158,14 @@ function buildAccount(tel: string, d: any, pkg: any): Account {
     return { totalMB: (used + remain) / 1024, usedMB: used / 1024, remainMB: remain / 1024 }
   }
   // 「星卡（39元日租版）」只留「星卡」, 小组件放不下全名
-  const brand = String(pkg?.mainProductOFFInfo?.productOFFName ?? '').replace(/[（(].*$/, '').trim()
+  const planName = String(pkg?.mainProductOFFInfo?.productOFFName ?? '').trim()
+  const brand = planName.replace(/[（(].*$/, '').trim()
   const v = d?.voiceInfo?.voiceDataInfo
   const vUsed = num(v?.used), vRemain = num(v?.balance)
   const vTotal = num(v?.total) || (vUsed ?? 0) + (vRemain ?? 0)
   return {
     balance: balance >= 0 && arrear > 0 ? balance - arrear : balance,
+    planName: planName || undefined,
     monthFee: num(d?.balanceInfo?.phoneBillRegion?.subTitleHh),
     general: part(d?.flowInfo?.commonFlow),
     targeted: part(d?.flowInfo?.specialAmount),

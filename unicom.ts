@@ -248,9 +248,11 @@ function buildAccount(tel: string, summary: any, detail: any, bal: any, pkg: any
   const channel = code && PROVINCE[code] ? `${PROVINCE[code]}联通` : undefined
   const open = String(info?.data?.numberInfo?.opendate ?? '').match(/(\d{4})年(\d{1,2})月(\d{1,2})日/)
   const netYears = open ? Math.floor((Date.now() - new Date(+open[1], +open[2] - 1, +open[3]).getTime()) / 3.15576e9) / 10 : undefined
-  const name = String(pkg?.data?.productName ?? '').replace(/套餐$/, '')
+  const planName = String(pkg?.data?.productName ?? '').trim()
+  const name = planName.replace(/套餐$/, '')
   return {
     balance,
+    planName: planName || undefined,
     monthFee: num(bal?.realfeecust),
     general,
     monthGeneralUsedMB: monthUsed,

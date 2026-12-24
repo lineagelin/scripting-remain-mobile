@@ -213,7 +213,7 @@ export function TelecomAuthPage(props: { onAdded: () => Promise<void> }) {
   })
 
   return (
-    <Page title="添加电信号">
+    <Page title="验证登录">
       {step === 'phone' ? (
         <Panel title="手机号" note="电信要求新设备先授权: 自己拖一次滑块、收一条短信, 再输入服务密码。全程只连中国电信。">
           <TextField title="手机号" prompt="11 位手机号" value={tel} onChanged={setTel} keyboardType="numberPad" />

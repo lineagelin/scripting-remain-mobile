@@ -79,6 +79,7 @@ function account(tel: string, u: any): Account {
       usedMB: flow.used === undefined ? undefined : flow.used / 1024,
     },
     voice: quota(u.voice, u.voiceAll, u.voiceUsed),
+    planName: u.packName ? String(u.packName) : undefined,
     user: u.packName ? { brand: String(u.packName) } : undefined,
   }
 }

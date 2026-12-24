@@ -1,5 +1,9 @@
 # 知余（remain-mobile）
 
+- 刷新计划存放在 `cmcc.data.refresh`。`cron.ts` 校验五段数字 Cron 并按本地时间计算下次调度，`widget.tsx` 通过 Widget 的 after 策略申请刷新。预设在 `index.tsx` 的 REFRESH_PRESETS，2 天对应每月单日。旧分钟值由 settings.ts 读取时兼容。
+
+- 账号页右上角通过原生 `toolbar.topBarTrailing` 进入 `AddAccountPage`。移动、联通按钮只导入各自的 BoxJS 键。广电通过 `AppEvents.scenePhase` 比较离开前和回到新增页后的凭证，只自动导入新凭证。首次读取失败、凭证未变化或脚本被系统回收时可手动导入。
+
 - 账号数据映射维护在 [FIELDS.md](FIELDS.md)。
 
 - [Scripting 官方文档](https://scriptingapp.github.io/zh/)和[小组件入门](https://scriptingapp.github.io/zh/guide/Widget/Widget%20Quick%20Start)。账号、详情与设置在 `index.tsx`，卡片按 `styles/index.tsx` 的尺寸映射定位，多号同屏在 `styles/board.tsx` 的 DualBoardStyle。

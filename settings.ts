@@ -1,6 +1,7 @@
 // remain-mobile / settings.ts
 // 全局设置, 所有小组件共用. 改完调 Widget.reloadAll 让桌面跟着变
 
+import { DEFAULT_CRON, migrateRefresh } from './cron'
 import type { Color } from 'scripting'
 
 const AppStorage = Storage as unknown as {
@@ -17,12 +18,15 @@ function read<T>(key: string, fallback: T): T {
 const write = (key: string, v: unknown) => AppStorage.set(key, JSON.stringify(v))
 
 // ────────────────────────────────────────────────────────────
-// 数据: BoxJS 域名 + 刷新间隔
+// 数据: BoxJS 域名 + 刷新计划
 // ────────────────────────────────────────────────────────────
-/** refresh: 分钟 */
-export type DataPrefs = { host: string; refresh: number }
+/** 数字仅用于兼容无法等价转换为 Cron 的旧间隔（分钟）。 */
+export type DataPrefs = { host: string; refresh: string | number }
 const DATA_KEY = 'cmcc.data'
-export const getData = () => read<DataPrefs>(DATA_KEY, { host: 'boxjs.com', refresh: 120 })
+export function getData(): DataPrefs {
+  const data = read<DataPrefs>(DATA_KEY, { host: 'boxjs.com', refresh: DEFAULT_CRON })
+  return { ...data, refresh: migrateRefresh(data.refresh) }
+}
 export const setData = (p: DataPrefs) => write(DATA_KEY, { ...p, host: p.host.trim() || 'boxjs.com' })
 
 // ────────────────────────────────────────────────────────────

@@ -373,14 +373,15 @@ const orNone = (e: unknown): string[] => {
 }
 
 /**
- * 导入 BoxJS 里的全部移动号和联通号; 同号覆盖, 新号追加. 返回导入的手机号
+ * 账号页按运营商导入，首次启动未指定时尝试两家。同号覆盖，新号追加。
  * cmcc_login 是登录信封数组 (paperclip r5 起); 旧版是单个信封. unicom_login 见 unicom.ts
  */
-export async function importFromBoxJS(host: string): Promise<string[]> {
-  const cmcc = await readBoxJS(host, BOXJS_LOGIN).then(importCmcc, orNone)
-  const unicom = await readBoxJS(host, BOXJS_UNICOM).then(raw => saveUnicom(JSON.parse(raw)), orNone)
+export async function importFromBoxJS(host: string, carrier?: 'cmcc' | 'unicom'): Promise<string[]> {
+  const cmcc = carrier === 'unicom' ? [] : await readBoxJS(host, BOXJS_LOGIN).then(importCmcc, orNone)
+  const unicom = carrier === 'cmcc' ? [] : await readBoxJS(host, BOXJS_UNICOM).then(raw => saveUnicom(JSON.parse(raw)), orNone)
   const imported = [...cmcc, ...unicom]
-  if (!imported.length) throw new CmccError('no_cred', 'BoxJS 里没有中国移动或中国联通的 Cookie, 先打开对应 App 让插件抓取')
+  const name = carrier === 'cmcc' ? '中国移动' : carrier === 'unicom' ? '中国联通' : '中国移动或中国联通'
+  if (!imported.length) throw new CmccError('no_cred', 'BoxJS 里没有' + name + '的凭证，请先重新打开对应 App')
   const tels = listAccounts()
   for (const tel of imported) {
     if (!tels.includes(tel)) tels.push(tel)
@@ -400,7 +401,7 @@ export async function addTelecomAccount(tel: string, password: string, device: s
 
 // Loon 写入的键带字面量 #。BoxJS 的 /query/data 不解码 %23，
 // 用只读的 boxjs_get_data 把键放在 JSON 中，避免被 URL 当作片段。
-async function readBroadnetLogin(host: string) {
+export async function readBroadnetLogin(host: string) {
   let supported = false
   try {
     const res = await fetch(`https://${host}/mcp`, {
@@ -436,8 +437,7 @@ async function readBroadnetLogin(host: string) {
 }
 
 /** 广电插件一次只写一组凭证，单独绑定号码，校验成功后才保存。 */
-export async function importBroadnet(host: string, ask: (tail?: string) => Promise<string | null>) {
-  const login = await readBroadnetLogin(host)
+export async function importBroadnet(login: ReturnType<typeof broadnetLogin>, ask: (tail?: string) => Promise<string | null>) {
   const pending = await prepareBroadnet(login, listAccounts(), ask)
   if (!pending) return null
   const { tel, result } = pending
