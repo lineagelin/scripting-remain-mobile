@@ -170,11 +170,17 @@ export function Stage(props: { children?: any }) {
 }
 
 /** 一组设置: 小标题 + 卡片 + 说明. 行之间自动加分隔线 */
-export function Group(props: { title?: string; note?: string; inset?: number; children?: any }) {
+export function Group(props: { title?: string; right?: string; note?: string; inset?: number; children?: any }) {
   const rows = (Array.isArray(props.children) ? props.children : [props.children]).flat().filter(Boolean)
   return (
     <VStack alignment="leading" spacing={8}>
-      {props.title ? <Text font={13} foregroundStyle="secondaryLabel" padding={{ leading: MARGIN }}>{props.title}</Text> : null}
+      {props.title || props.right ? (
+        <HStack padding={{ horizontal: MARGIN }}>
+          {props.title ? <Text font={13} foregroundStyle="secondaryLabel">{props.title}</Text> : null}
+          <Spacer minLength={8} />
+          {props.right ? <Text font={12} foregroundStyle="secondaryLabel" monospacedDigit>{props.right}</Text> : null}
+        </HStack>
+      ) : null}
       <Card>
         {rows.flatMap((row: any, i: number) => (i ? [<Rectangle fill={SEPARATOR} frame={{ height: 0.5 }} padding={{ leading: props.inset ?? 56 }} />, row] : [row]))}
       </Card>

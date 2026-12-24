@@ -39,7 +39,7 @@ import {
 } from 'scripting'
 import type { Color } from 'scripting'
 
-import { readBroadnetLogin, importBroadnet, importFromBoxJS, diagnoseAccount, removeAccount, clearCache, listAccounts, setAccountOrder, CmccError } from './api'
+import { readBroadnetLogin, importBroadnet, importFromBoxJS, diagnoseAccount, removeAccount, clearCache, listAccounts, setAccountOrder, formatFlow, CmccError } from './api'
 import { Page, Card, Stage, Grid, Block, Panel, NavTile, Group, ActionRow, InfoRow, Chip, SmallButton } from './kit'
 import { DEFAULT_CRON, nextCron } from './cron'
 import { getData, setData, boxjsHost, DEFAULT_HOST, getLook, setLook, getDefaults, setDefault, getNames, setName, RECOMMENDED_BG, type Look, type Family, type DataPrefs } from './settings'
@@ -429,10 +429,17 @@ function errorWords(e: unknown): string {
 function AccountCard(props: { slot: Slot }) {
   const { slot } = props
   const a = slot.account
+  const plan = a ? (a.planName || (slot.carrier === 'cmcc' ? undefined : a.user?.brand)) : undefined
   const title = (
-    <HStack spacing={7} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
-      <Logo carrier={slot.carrier} size={18} />
-      <Text font={16} fontWeight="semibold" foregroundStyle="label" lineLimit={1}>{slot.name}</Text>
+    <HStack spacing={8} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
+      <HStack spacing={7} layoutPriority={1}>
+        <Logo carrier={slot.carrier} size={18} />
+        <Text font={16} fontWeight="semibold" foregroundStyle="label" lineLimit={1} layoutPriority={1}>{slot.name}</Text>
+      </HStack>
+      {plan ? <Spacer minLength={8} /> : null}
+      {plan ? (
+        <Text font={12} foregroundStyle="secondaryLabel" lineLimit={1} multilineTextAlignment="trailing">{plan}</Text>
+      ) : null}
     </HStack>
   )
   if (!a) {
@@ -445,7 +452,6 @@ function AccountCard(props: { slot: Slot }) {
       </VStack>
     )
   }
-  const plan = a.planName || (slot.carrier === 'cmcc' ? undefined : a.user?.brand)
   const meters = metersOf(a)
   const fields = [
     { label: '余额', value: a.balance.toFixed(2), low: a.balance < 10 },
@@ -460,10 +466,7 @@ function AccountCard(props: { slot: Slot }) {
   ]
   return (
     <VStack alignment="leading" spacing={10} padding={{ vertical: 4 }}>
-      <VStack alignment="leading" spacing={3}>
-        {title}
-        {plan ? <Text font={12} foregroundStyle="secondaryLabel" lineLimit={2}>{plan}</Text> : null}
-      </VStack>
+      {title}
       <HStack spacing={8}>
         {fields.map(field => (
           <VStack key={field.label} alignment="leading" spacing={2} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
@@ -632,18 +635,16 @@ function AccountsTab(props: Shared & { close: any }) {
   )
 }
 
-function meterDisplay(m: Meter, percentMode: boolean): { text: string; toggleable: boolean } {
-  const used = m.used ?? (m.total !== undefined ? Math.max(0, m.total - m.remain) : undefined)
-  if (m.total !== undefined && m.total > 0 && used !== undefined) {
+function ratioDisplay(used: number | undefined, total: number | undefined, remain: number, fmt: (v: number) => string, percentMode: boolean): { text: string; toggleable: boolean } {
+  const u = used ?? (total !== undefined ? Math.max(0, total - remain) : undefined)
+  if (total !== undefined && total > 0 && u !== undefined) {
     return {
       toggleable: true,
-      text: percentMode
-        ? `${Math.round((used / m.total) * 100)}%`
-        : `${amount(m.key, used)} / ${amount(m.key, m.total)}`,
+      text: percentMode ? `${Math.round((u / total) * 100)}%` : `${fmt(u)} / ${fmt(total)}`,
     }
   }
-  if (used !== undefined) return { toggleable: false, text: amount(m.key, used) }
-  return { toggleable: false, text: amount(m.key, m.remain) }
+  if (u !== undefined) return { toggleable: false, text: fmt(u) }
+  return { toggleable: false, text: fmt(remain) }
 }
 
 function AccountDetail(props: { slot: Slot; reload: (force?: boolean) => Promise<void> }) {
@@ -651,44 +652,82 @@ function AccountDetail(props: { slot: Slot; reload: (force?: boolean) => Promise
   const { slot } = props
   const a = slot.account
   const [percentMode, setPercentMode] = useState(false)
+  const togglePercent = () => setPercentMode(v => !v)
 
   async function rename() {
-    const name = await Dialog.prompt({ title: '备注', message: '小组件和账号页显示这个名字; 留空恢复显示尾号', defaultValue: getNames()[slot.tel] ?? '', placeholder: '主号' })
+    const name = await Dialog.prompt({ title: '备注', message: '小组件和账号页显示这个名字; 留空恢复默认名称', defaultValue: getNames()[slot.tel] ?? '', placeholder: '主号' })
     if (name === null) return
     setName(slot.tel, name.trim())
     await props.reload()
     dismiss()
   }
 
+  const ratioRow = (key: string, icon: string, title: string, item: { text: string; toggleable: boolean }) =>
+    item.toggleable
+      ? <ActionRow key={key} icon={icon} title={title} value={item.text} action={togglePercent} />
+      : <InfoRow key={key} icon={icon} title={title} value={item.text} />
+
+  const meters = a ? metersOf(a) : []
+  const gen = meters.find(m => m.key === 'gen')
+  const tgt = meters.find(m => m.key === 'tgt')
+  const voice = meters.find(m => m.key === 'voice')
+
+  const accountRows: any[] = []
+  const billingRows: any[] = []
+  if (a) {
+    // 账户块
+    if (a.user?.starLevel) accountRows.push(<InfoRow key="star" icon="rosette" title="星级" value={a.user.starScore !== undefined ? `${starText(a)} · ${a.user.starScore}分` : starText(a)} />)
+    if (a.user?.member) accountRows.push(<InfoRow key="member" icon="rosette" title="会员" value={a.user.member} />)
+    if (a.points !== undefined) accountRows.push(<InfoRow key="points" icon="star" title="积分" value={pointsText(a)} />)
+    if (a.shareCount !== undefined) accountRows.push(<InfoRow key="share" icon="person.2" title="共享套餐" value={`${a.shareCount}个号码`} />)
+    if (a.user?.netYears !== undefined) accountRows.push(<InfoRow key="netYears" icon="calendar" title="网龄" value={netText(a)} />)
+    if (a.user?.channel) accountRows.push(<InfoRow key="channel" icon="mappin.and.ellipse" title="归属" value={a.user.channel} />)
+
+    // 消费块
+    if (a.monthFee !== undefined) billingRows.push(<InfoRow key="monthFee" icon="creditcard" title="本月消费" value={`¥${a.monthFee.toFixed(2)}`} />)
+    if (a.user?.credit !== undefined) billingRows.push(<InfoRow key="credit" icon="dollarsign.circle" title="信用额度" value={`¥${a.user.credit.toFixed(2)}`} />)
+    if (a.ledger?.length) {
+      for (const item of a.ledger) {
+        billingRows.push(<InfoRow key={`fee-${item.name}`} icon="doc.text" title={item.name} value={`¥${item.amount.toFixed(2)}`} />)
+      }
+    }
+  }
+
   return (
-    <Page title={slot.name}>
+    <Page
+      title={slot.name}
+      bar={{
+        topBarTrailing: (
+          <Button action={rename}>
+            <Image systemName="pencil" accessibilityLabel="编辑备注" />
+          </Button>
+        ),
+      }}
+    >
       {a ? (
-        <Group title="套餐与账户" note={`更新于 ${hhmm(a.fetchedAt)}${a.stale ? ' · 网络失败, 显示的是缓存' : ''}; 本机已记录 ${slot.hist?.days ?? 0} 天历史`}>
+        <Group title="余量" right={`更新于 ${hhmm(a.fetchedAt)}${a.stale ? ' · 缓存' : ''}`}>
           <InfoRow icon="yensign.circle" title={a.balance < 0 ? '已欠费' : '话费余额'} value={`¥${a.balance.toFixed(2)}`} color={a.balance < 10 ? 'systemRed' : undefined} />
-          {a.monthFee !== undefined ? <InfoRow icon="creditcard" title="本月消费" value={`¥${a.monthFee.toFixed(2)}`} /> : null}
-          {metersOf(a).map(m => {
-            const icon = m.key === 'voice' ? 'phone' : m.key === 'tgt' ? 'square.stack.3d.up' : 'antenna.radiowaves.left.and.right'
-            const title = m.key === 'voice' ? '语音' : `${m.label}流量`
-            const item = meterDisplay(m, percentMode)
-            return item.toggleable
-              ? <ActionRow key={m.key} icon={icon} title={title} value={item.text} action={() => setPercentMode(v => !v)} />
-              : <InfoRow key={m.key} icon={icon} title={title} value={item.text} />
-          })}
-          {a.monthGeneralUsedMB !== undefined && (a.general?.estimated || a.general?.usedMB === undefined || Math.abs(a.monthGeneralUsedMB - a.general.usedMB) > 1) ? <InfoRow icon="chart.bar" title="通用累计已用" value={amount('gen', a.monthGeneralUsedMB)} /> : null}
-          {a.points !== undefined ? <InfoRow icon="star" title="积分" value={pointsText(a)} /> : null}
-          {a.user?.starLevel ? <InfoRow icon="rosette" title="星级" value={`${starText(a)} · ${a.user.starScore ?? '-'}分`} /> : null}
-          {a.user?.member ? <InfoRow icon="rosette" title="会员" value={a.user.member} /> : null}
-          {a.user?.netYears !== undefined ? <InfoRow icon="calendar" title="网龄" value={`${netText(a)}`} /> : null}
-          {a.user?.channel ? <InfoRow icon="mappin.and.ellipse" title="归属" value={a.user.channel} /> : null}
+          {gen ? ratioRow('gen', 'antenna.radiowaves.left.and.right', `${gen.label}流量`, ratioDisplay(gen.used, gen.total, gen.remain, v => amount('gen', v), percentMode)) : null}
+          {tgt ? ratioRow('tgt', 'square.stack.3d.up', `${tgt.label}流量`, ratioDisplay(tgt.used, tgt.total, tgt.remain, v => amount('tgt', v), percentMode)) : null}
+          {a.monthGeneralUsedMB !== undefined && (a.general?.estimated || a.general?.usedMB === undefined || Math.abs(a.monthGeneralUsedMB - a.general.usedMB) > 1)
+            ? <InfoRow key="monthUsed" icon="chart.bar" title="通用累计已用" value={amount('gen', a.monthGeneralUsedMB)} />
+            : null}
+          {voice ? ratioRow('voice', 'phone', '语音', ratioDisplay(voice.used, voice.total, voice.remain, v => amount('voice', v), percentMode)) : null}
+          {a.sms ? ratioRow('sms', 'message', '短信', ratioDisplay(a.sms.used, a.sms.total, a.sms.remain, v => `${Math.round(v)}条`, percentMode)) : null}
+          {a.cloud ? ratioRow('cloud', 'icloud', '云盘', ratioDisplay(a.cloud.usedMB, a.cloud.totalMB, a.cloud.remainMB, formatFlow, percentMode)) : null}
         </Group>
       ) : (
         <Group title="状态" note={errorText(slot.error, slot.carrier).hint}>
           <InfoRow icon="exclamationmark.triangle" color="systemOrange" title={errorText(slot.error, slot.carrier).title} />
         </Group>
       )}
-      <Group title="备注" note="小组件参数里写了备注时, 以参数为准。">
-        <ActionRow icon="pencil" title="备注" value={getNames()[slot.tel] || '未设置'} action={rename} />
-      </Group>
+      {accountRows.length ? <Group title="账户">{accountRows}</Group> : null}
+      {billingRows.length ? <Group title="消费">{billingRows}</Group> : null}
+      {a ? (
+        <Text font={12} foregroundStyle="secondaryLabel" frame={{ maxWidth: 'infinity' }} multilineTextAlignment="center">
+          {`已记录 ${slot.hist?.days ?? 0} 天`}
+        </Text>
+      ) : null}
     </Page>
   )
 }
@@ -744,6 +783,7 @@ function cachedDiagnostic(slot: Slot): string {
 export function DiagnosticsPage(props: { slots: Slot[] }) {
   const version = Script.metadata.version ?? '-'
   const [items, setItems] = useState<Record<string, { loading: boolean; text?: string }>>({})
+  const [busyAll, setBusyAll] = useState(false)
   const [copied, setCopied] = useState('')
 
   async function runOne(slot: Slot) {
@@ -760,6 +800,25 @@ export function DiagnosticsPage(props: { slots: Slot[] }) {
     setItems(prev => ({ ...prev, [slot.tel]: { loading: false, text } }))
   }
 
+  async function runAll() {
+    if (!props.slots.length || busyAll) return
+    setBusyAll(true)
+    setCopied('')
+    setItems(prev => Object.fromEntries(props.slots.map(s => [s.tel, { loading: true, text: prev[s.tel]?.text }])))
+    await Promise.all(props.slots.map(async s => {
+      let text: string
+      try {
+        text = typeof diagnoseAccount === 'function'
+          ? await diagnoseAccount(s.tel)
+          : cachedDiagnostic(s)
+      } catch (e) {
+        text = JSON.stringify({ 状态: '查询失败', 原因: errorWords(e) }, null, 2)
+      }
+      setItems(prev => ({ ...prev, [s.tel]: { loading: false, text } }))
+    }))
+    setBusyAll(false)
+  }
+
   const header = `知余 v${version} 诊断信息`
   const blockOf = (slot: Slot, text: string) =>
     `=== ${slot.name}${slot.tel && !slot.name.includes(slot.tel.slice(-4)) ? ` (${slot.tel})` : ''} · ${CARRIER_NAME[slot.carrier]} ===\n${text}`
@@ -774,7 +833,15 @@ export function DiagnosticsPage(props: { slots: Slot[] }) {
     .filter((x): x is { slot: Slot; text: string } => Boolean(x.text))
 
   return (
-    <List navigationTitle="诊断信息" navigationBarTitleDisplayMode="inline">
+    <List
+      navigationTitle="诊断信息"
+      navigationBarTitleDisplayMode="inline"
+      toolbar={{
+        topBarTrailing: props.slots.length
+          ? <Button title={busyAll ? '诊断中…' : '全部诊断'} disabled={busyAll} action={runAll} />
+          : undefined,
+      }}
+    >
       {!props.slots.length ? (
         <Section>
           <Text foregroundStyle="secondaryLabel">暂无账号</Text>
