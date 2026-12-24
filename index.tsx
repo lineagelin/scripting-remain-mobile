@@ -431,15 +431,12 @@ function AccountCard(props: { slot: Slot }) {
   const a = slot.account
   const plan = a ? (a.planName || (slot.carrier === 'cmcc' ? undefined : a.user?.brand)) : undefined
   const title = (
-    <HStack spacing={8} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
-      <HStack spacing={7} layoutPriority={1}>
-        <Logo carrier={slot.carrier} size={18} />
-        <Text font={16} fontWeight="semibold" foregroundStyle="label" lineLimit={1} layoutPriority={1}>{slot.name}</Text>
-      </HStack>
-      {plan ? <Spacer minLength={8} /> : null}
-      {plan ? (
-        <Text font={12} foregroundStyle="secondaryLabel" lineLimit={1} multilineTextAlignment="trailing">{plan}</Text>
-      ) : null}
+    <HStack spacing={10} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
+      <Logo carrier={slot.carrier} size={32} />
+      <VStack alignment="leading" spacing={2} frame={{ maxWidth: 'infinity', alignment: 'leading' }}>
+        <Text font={16} fontWeight="semibold" foregroundStyle="label" lineLimit={1}>{slot.name}</Text>
+        {plan ? <Text font={12} foregroundStyle="secondaryLabel" lineLimit={2}>{plan}</Text> : null}
+      </VStack>
     </HStack>
   )
   if (!a) {
