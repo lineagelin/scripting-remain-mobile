@@ -1,7 +1,7 @@
 // remain-mobile / index.tsx
 // App 页面 — 在 Scripting 里运行, 不是 widget. 写法同 loon-panel
 //
-// 底栏三页: 小组件 (预览、样式库、外观) / 账号 (导入、每个号的数据) / 设置 (刷新计划、BoxJS)
+// 底栏三页: 小组件 (样式、外观) / 账号 (导入、每个号的数据) / 设置 (刷新计划、BoxJS)
 
 import * as Scripting from 'scripting'
 import {
@@ -23,13 +23,11 @@ import {
   NavigationStack,
   Picker,
   Circle,
-  ScrollView,
   Script,
   Slider,
   Spacer,
   Text,
   TextField,
-  Toggle,
   VStack,
   ZStack,
   Widget,
@@ -40,11 +38,11 @@ import {
 import type { Color } from 'scripting'
 
 import { readBroadnetLogin, importBroadnet, importFromBoxJS, diagnoseAccount, removeAccount, clearCache, listAccounts, setAccountOrder, formatFlow, CmccError } from './api'
-import { Page, Card, Stage, Grid, Block, Panel, NavTile, Group, ActionRow, InfoRow, Chip, SmallButton } from './kit'
+import { Page, Card, Stage, Panel, Group, ActionRow, InfoRow, PickerRow, ToggleRow, Chip, SmallButton } from './kit'
 import { DEFAULT_CRON, nextCron } from './cron'
 import { getData, setData, boxjsHost, DEFAULT_HOST, getLook, setLook, getDefaults, setDefault, getNames, setName, RECOMMENDED_BG, type Look, type Family, type DataPrefs, type TitleMode } from './settings'
 import { metersOf, amount, starText, Logo, CARRIER_NAME, pointsText, netText, errorText, hhmm, chunk, type Slot, type Meter } from './ui'
-import { STYLES, MULTI, NEEDS_HIST, stylesFor, styleById, paramOf, renderStyle, type StyleDef } from './styles/index'
+import { MULTI, stylesFor, styleById, paramOf, renderStyle, type StyleDef } from './styles/index'
 import { loadSlots, sampleSlots, cachedSlots } from './slots'
 import { TelecomAuthPage } from './telecom_auth'
 
@@ -99,8 +97,6 @@ const tailsOf = (slots: Slot[]) => slots.filter(s => s.account).map(s => s.accou
 /** 某个样式的桌面参数: 同屏多号的样式带上尾号, 最多 4 个, 小号 2 个 */
 const paramFor = (s: StyleDef, f: Family, slots: Slot[]) => paramOf(s, ['S', 'X', 'Y', 'Z'].includes(s.id) ? tailsOf(slots).slice(0, f === 'systemSmall' ? 2 : 4) : [])
 
-const notes = (s: StyleDef, real: boolean) => [!real ? '示例数据' : '', NEEDS_HIST.includes(s.id) ? '需要几天历史' : ''].filter(Boolean).join(' · ')
-
 // ─────────────────────────────────────────────────────────────
 // 底栏
 // ─────────────────────────────────────────────────────────────
@@ -124,7 +120,7 @@ function Home() {
   const shared: Shared = { slots, setSlots, reload }
   const close = (
     <Button action={dismiss}>
-      <Image systemName="chevron.left" accessibilityLabel="返回" />
+      <Image systemName="xmark" accessibilityLabel="关闭" />
     </Button>
   )
   const onChanged = () => setTick(tick + 1)
@@ -138,101 +134,45 @@ function Home() {
         <NavigationStack><AccountsTab {...shared} close={close} /></NavigationStack>
       </Tab>
       <Tab title="设置" systemImage="gearshape.fill" value={2}>
-        <NavigationStack><SettingsTab slots={slots} reload={reload} close={close} onChanged={onChanged} /></NavigationStack>
+        <NavigationStack><SettingsTab slots={slots} reload={reload} close={close} /></NavigationStack>
       </Tab>
     </TabView>
   )
 }
 
-const GALLERY: Partial<Record<Family, number>> = { systemSmall: 0.8, systemMedium: 0.62, systemLarge: 0.5 }
-
 // ─────────────────────────────────────────────────────────────
-// 小组件页: 当前默认样式的预览 + 同尺寸其他样式 + 样式库 / 外观
+// 小组件页: 样式列表 + 右上角外观入口
 // ─────────────────────────────────────────────────────────────
 function WidgetTab(props: { shared: Shared; close: any; onChanged: () => void; toAccounts: () => void }) {
   const { shared } = props
-  const [family, setFamily] = useState<Family>('systemMedium')
+  const [tab, setTab] = useState<SizeTab>('systemMedium')
   const real = shared.slots.some(s => s.account)
-  const data = previewSlots(shared)
+  const [, setTick] = useState(0)
   const look = getLook()
-  const style = styleById(getDefaults()[family]) ?? stylesFor(family)[0]
-  const more = stylesFor(family).filter(x => x.id !== style.id)
-
-  return (
-    <Page title="小组件" bar={{ cancellationAction: props.close }}>
-      {!listAccounts().length ? (
-        <Card inner={14}>
-          <HStack spacing={12}>
-            <Chip icon="person.crop.circle.badge.plus" />
-            <VStack alignment="leading" spacing={2}>
-              <Text font={15} foregroundStyle="label">还没有导入账号</Text>
-              <Text font={12} foregroundStyle="secondaryLabel">下面是示例数据; 到「账号」点右上角的「＋」添加号码</Text>
-            </VStack>
-            <Spacer />
-            <SmallButton title="去导入" action={props.toAccounts} />
-          </HStack>
-        </Card>
-      ) : null}
-      <VStack spacing={14} frame={{ maxWidth: 'infinity' }}>
-        <Picker title="尺寸" value={family} onChanged={(v: any) => setFamily(v as Family)} pickerStyle="segmented">
-          <Text tag="systemSmall">小</Text>
-          <Text tag="systemMedium">中</Text>
-          <Text tag="systemLarge">大</Text>
-          <Text tag="accessoryRectangular">锁屏</Text>
-        </Picker>
-        <Stage>
-          <Preview style={style} family={family} slots={data} />
-          <Text font={12} foregroundStyle="secondaryLabel">{[`${style.name} · ${FAMILY_NAME[family]}`, notes(style, real)].filter(Boolean).join(' · ')}</Text>
-        </Stage>
-      </VStack>
-      {more.length ? (
-        <Block title="这个尺寸还有">
-          <ScrollView axes="horizontal" scrollIndicator="hidden">
-            <HStack spacing={12} alignment="top">
-              {more.map(x => (
-                <NavigationLink destination={<StyleDetail style={x} family={family} slots={data} real={real} onChanged={props.onChanged} />} buttonStyle="plain">
-                  <VStack spacing={6}>
-                    <Preview style={x} family={family} slots={data} scale={GALLERY[family] ?? 1} />
-                    <Text font={12} foregroundStyle="secondaryLabel" lineLimit={1}>{x.name}</Text>
-                  </VStack>
-                </NavigationLink>
-              ))}
-            </HStack>
-          </ScrollView>
-        </Block>
-      ) : null}
-      <VStack alignment="leading" spacing={8}>
-        <Grid>
-          <NavTile icon="square.grid.2x2" title="换个样式" value={`共 ${STYLES.length} 种`} destination={<StyleLibrary {...shared} start={family.startsWith('accessory') ? 'lock' : family as SizeTab} onChanged={props.onChanged} />} />
-          <NavTile icon="paintpalette" title="外观" value={look.mode === 'plain' ? '素净' : look.bgType === 'image' ? '自定义图片' : '自定义纯色'} destination={<AppearancePage {...shared} onChanged={props.onChanged} />} />
-        </Grid>
-        <Text font={12} foregroundStyle="secondaryLabel" padding={{ horizontal: 20 }}>加到桌面: 长按桌面空白处 → + → 搜 Scripting → 选「知余」; 长按小组件 → 编辑小组件 → 参数里填「样式名 尾号」。</Text>
-      </VStack>
-    </Page>
-  )
-}
-
-function StyleLibrary(props: Shared & { start: SizeTab; onChanged: () => void }) {
-  const [tab, setTab] = useState<SizeTab>(props.start)
-  const real = props.slots.some(s => s.account)
-  const [sample, setSample] = useState(!real)
-  const [tick, setTick] = useState(0)
-  const data = sample ? sampleSlots() : previewSlots(props)
+  const useSample = !real || look.sample
+  const data = useSample ? sampleSlots() : previewSlots(shared)
   const defaults = getDefaults()
-  const changed = () => { setTick(tick + 1); props.onChanged() }
+  const changed = () => { setTick(v => v + 1); props.onChanged() }
 
-  const card = (s: StyleDef, f: Family, scale: number) => (
-    <NavigationLink destination={<StyleDetail style={s} family={f} slots={data} real={real && !sample} onChanged={changed} />}>
-      <VStack spacing={6}>
-        <Preview style={s} family={f} slots={data} scale={scale} />
-        <HStack spacing={4}>
-          <Text font={13} fontWeight="medium" foregroundStyle="label">{s.name}</Text>
-          {defaults[f] === s.id ? <Text font={10} foregroundStyle="secondaryLabel">默认</Text> : null}
-        </HStack>
-        <Text font={11} foregroundStyle="secondaryLabel" lineLimit={2} multilineTextAlignment="center">{s.desc}</Text>
-      </VStack>
-    </NavigationLink>
-  )
+  async function apply(s: StyleDef, f: Family) {
+    setDefault(f, s.id)
+    await Pasteboard.setString(paramFor(s, f, shared.slots))
+    Widget.reloadAll()
+    changed()
+  }
+
+  const card = (s: StyleDef, f: Family, scale: number) => {
+    const active = defaults[f] === s.id
+    return (
+      <Button action={() => apply(s, f)} buttonStyle="plain">
+        <VStack spacing={6}>
+          <Preview style={s} family={f} slots={data} scale={scale} />
+          <Text font={13} fontWeight={active ? 'semibold' : 'medium'} foregroundStyle={active ? 'systemBlue' : 'label'}>{s.name}</Text>
+          <Text font={11} foregroundStyle="secondaryLabel" lineLimit={2} multilineTextAlignment="center">{s.desc}</Text>
+        </VStack>
+      </Button>
+    )
+  }
 
   const grid = (f: Family) => {
     const cols = f === 'systemSmall' || f.startsWith('accessory') ? 2 : 1
@@ -250,7 +190,30 @@ function StyleLibrary(props: Shared & { start: SizeTab; onChanged: () => void })
   }
 
   return (
-    <Page title="样式库">
+    <Page
+      title="小组件"
+      bar={{
+        cancellationAction: props.close,
+        topBarTrailing: (
+          <NavigationLink destination={<AppearancePage {...shared} onChanged={changed} />}>
+            <Image systemName="paintpalette" accessibilityLabel="外观" />
+          </NavigationLink>
+        ),
+      }}
+    >
+      {!listAccounts().length ? (
+        <Card inner={14}>
+          <HStack spacing={12}>
+            <Chip icon="person.crop.circle.badge.plus" />
+            <VStack alignment="leading" spacing={2}>
+              <Text font={15} foregroundStyle="label">还没有导入账号</Text>
+              <Text font={12} foregroundStyle="secondaryLabel">下面是示例数据; 到「账号」点右上角的「＋」添加号码</Text>
+            </VStack>
+            <Spacer />
+            <SmallButton title="去导入" action={props.toAccounts} />
+          </HStack>
+        </Card>
+      ) : null}
       <VStack alignment="leading" spacing={18}>
         <Picker title="尺寸" value={tab} onChanged={(v: any) => setTab(v as SizeTab)} pickerStyle="segmented">
           <Text tag="systemSmall">小</Text>
@@ -258,7 +221,6 @@ function StyleLibrary(props: Shared & { start: SizeTab; onChanged: () => void })
           <Text tag="systemLarge">大</Text>
           <Text tag="lock">锁屏</Text>
         </Picker>
-        <Toggle title="示例预览" value={sample} onChanged={setSample} />
         {tab === 'lock' ? (
           <VStack alignment="leading" spacing={24}>
             <VStack alignment="leading" spacing={12}><Text font={17} fontWeight="semibold" padding={{ horizontal: 4 }}>圆形</Text>{grid('accessoryCircular')}</VStack>
@@ -267,39 +229,6 @@ function StyleLibrary(props: Shared & { start: SizeTab; onChanged: () => void })
           </VStack>
         ) : grid(tab)}
       </VStack>
-    </Page>
-  )
-}
-
-function StyleDetail(props: { style: StyleDef; family: Family; slots: Slot[]; real: boolean; onChanged: () => void }) {
-  const { style, family } = props
-  const [note, setNote] = useState('')
-  const param = paramFor(style, family, props.slots)
-  const sizes = (Object.keys(style.views) as Family[]).map(f => FAMILY_NAME[f]).join('、')
-  const lock = family.startsWith('accessory')
-
-  async function use() {
-    setDefault(family, style.id)
-    await Pasteboard.setString(param)
-    Widget.reloadAll()
-    props.onChanged()
-    setNote(`已设为${FAMILY_NAME[family]}默认样式, 参数「${param}」已复制`)
-  }
-
-  return (
-    <Page title={style.name}>
-      <Stage>
-        <Preview style={style} family={family} slots={props.slots} scale={family === 'systemLarge' ? 0.92 : 1} />
-        {notes(style, props.real) ? <Text font={12} foregroundStyle="secondaryLabel">{notes(style, props.real)}</Text> : null}
-      </Stage>
-      <Block note={`${style.desc}。支持: ${sizes}`}>
-        <Button action={use} buttonStyle="borderedProminent" controlSize="large" frame={{ maxWidth: 'infinity' }}>
-          <Text font={16} fontWeight="semibold" frame={{ maxWidth: 'infinity' }}>用这个样式</Text>
-        </Button>
-      </Block>
-      <Block note={note || (lock
-        ? `锁屏: 长按锁屏 → 自定 → 添加小组件 → Scripting → 知余, 参数填「${param}」。不填用默认样式。`
-        : `桌面: 长按小组件 → 编辑小组件 → 参数里粘贴「${param}」, 后面可加尾号选号 (如「${style.name} 1234」)。不填用这个尺寸的默认样式。`)} />
     </Page>
   )
 }
@@ -324,7 +253,7 @@ function AppearancePage(props: Shared & { onChanged: () => void }) {
   const [look, setLookState] = useState<Look>(getLook())
   const [fam, setFam] = useState<Family>('systemMedium')
   const [note, setNote] = useState('')
-  const data = previewSlots(props)
+  const data = look.sample ? sampleSlots() : previewSlots(props)
   const style = styleById(getDefaults()[fam]) ?? stylesFor(fam)[0]
 
   function update(patch: Partial<Look>) {
@@ -408,6 +337,20 @@ function AppearancePage(props: Shared & { onChanged: () => void }) {
           ) : null}
         </Panel>
       ) : null}
+
+      <Group>
+        <PickerRow<TitleMode>
+          icon="tag"
+          title="卡片标题"
+          value={look.titleMode}
+          options={[['carrier', '运营商'], ['account', '账户名'], ['icon', '隐藏']]}
+          onChanged={v => update({ titleMode: v })}
+        />
+      </Group>
+
+      <Group note="使用预置的虚拟数据展示卡片效果。">
+        <ToggleRow icon="eye" title="示例预览" value={look.sample} onChanged={v => update({ sample: v })} />
+      </Group>
     </Page>
   )
 }
@@ -882,9 +825,8 @@ export function DiagnosticsPage(props: { slots: Slot[] }) {
   )
 }
 
-function SettingsTab(props: { slots: Slot[]; reload: (force?: boolean) => Promise<void>; close: any; onChanged?: () => void }) {
+function SettingsTab(props: { slots: Slot[]; reload: (force?: boolean) => Promise<void>; close: any }) {
   const [prefs, setPrefsState] = useState<DataPrefs>(getData())
-  const [look, setLookState] = useState<Look>(getLook())
   const [refreshText, setRefreshText] = useState('')
   const version = Script.metadata.version ?? '-'
 
@@ -899,14 +841,6 @@ function SettingsTab(props: { slots: Slot[]; reload: (force?: boolean) => Promis
     setPrefsState(next)
     setData(next)
     Widget.reloadAll()
-  }
-
-  function updateLook(patch: Partial<Look>) {
-    const next = { ...look, ...patch }
-    setLookState(next)
-    setLook(next)
-    Widget.reloadAll()
-    props.onChanged?.()
   }
 
   const cron = typeof prefs.refresh === 'string' ? prefs.refresh : undefined
@@ -974,15 +908,6 @@ function SettingsTab(props: { slots: Slot[]; reload: (force?: boolean) => Promis
         </VStack>
         <SettingRow icon="shippingbox" title="BoxJS 域名">
           <TextField title={DEFAULT_HOST} prompt={DEFAULT_HOST} value={prefs.host} onChanged={(v: string) => update({ host: v })} multilineTextAlignment="trailing" />
-        </SettingRow>
-      </Section>
-      <Section header={<Text>样式</Text>}>
-        <SettingRow icon="tag" title="卡片标题">
-          <Picker title="卡片标题" labelsHidden pickerStyle="menu" value={look.titleMode} onChanged={(v: any) => updateLook({ titleMode: v as TitleMode })}>
-            <Text tag="carrier">运营商</Text>
-            <Text tag="account">账户名</Text>
-            <Text tag="icon">隐藏</Text>
-          </Picker>
         </SettingRow>
       </Section>
       <Section header={<Text>关于</Text>}>
